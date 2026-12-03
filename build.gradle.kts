@@ -1,3 +1,6 @@
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+import kotlinx.kover.gradle.plugin.dsl.GroupingEntityType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -7,6 +10,8 @@ plugins {
     id("maven-publish")
     id("com.android.library")
     id("convention.publication")
+    // test coverage of the JVM and Android unit tests (commonTest runs as part of them)
+    id("org.jetbrains.kotlinx.kover") version "0.9.1"
 }
 
 group = "net.iriscan"
@@ -89,12 +94,16 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
+        jvmTest {
+            dependencies {
+                // Reference implementation for the fingerprint port; tests only.
+                implementation("com.machinezoo.sourceafis:sourceafis:3.18.1")
+            }
+        }
         jvmMain {
             dependencies {
                 implementation("org.bytedeco:tensorflow-lite:2.10.0-1.5.8")
                 implementation("org.bytedeco:tensorflow-lite-platform:2.10.0-1.5.8")
-                implementation("org.bytedeco:opencv:4.6.0-1.5.8")
-                implementation("org.bytedeco:opencv-platform:4.6.0-1.5.8")
                 implementation("io.ktor:ktor-client-okhttp:3.2.3")
             }
         }
@@ -131,5 +140,21 @@ android {
 tasks.register("printVersion") {
     doLast {
         println("${project.version}")
+    }
+}
+
+// Coverage of the JVM and Android unit tests. `./gradlew koverLog` prints line coverage per
+// package; CI puts it into the job summary, and the HTML report is a CI artifact.
+kover {
+    reports {
+        total {
+            log {
+                onCheck.set(false)
+                groupBy.set(GroupingEntityType.PACKAGE)
+                coverageUnits.set(CoverageUnit.LINE)
+                aggregationForGroup.set(AggregationType.COVERED_PERCENTAGE)
+                format.set("<entity>: <value>%")
+            }
+        }
     }
 }

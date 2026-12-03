@@ -197,7 +197,7 @@ flowchart TD
         ISO["iris.record.iso, finger.record.iso<br/>ISO/IEC 19794-6 and 19794-2"]
     end
     subgraph android["androidMain"]
-        ANDR["Bitmap, ByteArray, Context<br/>ML Kit face detection<br/>LiteRT 1.4 (TensorFlow Lite)<br/>Ktor OkHttp"]
+        ANDR["Bitmap, ByteArray, Context<br/>ML Kit face detection<br/>LiteRT 2.3 CompiledModel<br/>Ktor OkHttp"]
     end
     subgraph ios["iosMain"]
         IOSN["CGImageRef wrapper, NSData<br/>Vision framework<br/>TensorFlowLiteObjC 2.12<br/>Ktor Darwin"]
@@ -255,7 +255,7 @@ trace id is attached to the log lines of one face operation when debug logging i
 | Platform | Artifact | Notes |
 |---|---|---|
 | Kotlin Multiplatform | `net.iriscan:biometric-sdk:<version>` | Gradle metadata selects the Android or JVM variant |
-| Android | `net.iriscan:biometric-sdk-android:<version>` | AAR, `minSdk` 23, compiled against SDK 35; a `-debug` variant is also published |
+| Android | `net.iriscan:biometric-sdk-android:<version>` | AAR, `minSdk` 24, compiled against SDK 35; a `-debug` variant is also published |
 | JVM | `net.iriscan:biometric-sdk-jvm:<version>` | Java 11 bytecode or newer |
 | iOS | CocoaPods pod `BiometricSdk` | Static framework, deployment target iOS 13.0 |
 
@@ -273,12 +273,14 @@ dependencies {
 
 The library manifest declares no permissions. If you load models over HTTPS, add
 `<uses-permission android:name="android.permission.INTERNET"/>` to your app manifest.
-The AAR brings in LiteRT 1.4.2 (TensorFlow Lite under its new name), the LiteRT Support
-API 1.4.2 and ML Kit face detection 16.1.7 as dependencies. Their native libraries are
-linked for 16 KB memory pages, which Google Play requires of apps that target Android 15
-or higher. LiteRT keeps the `org.tensorflow.lite` classes, so remove any
+The AAR brings in LiteRT 2.3.2 (TensorFlow Lite under its new name; the SDK uses its
+`CompiledModel` API) and ML Kit face detection 16.1.7 as dependencies, both from Google's Maven
+repository (`google()`). Their native libraries are linked for 16 KB memory pages, which Google
+Play requires of apps that target Android 15 or higher. The minimum Android version is 7.0
+(API 24). LiteRT keeps some `org.tensorflow.lite` classes, so remove any
 `org.tensorflow:tensorflow-lite*` dependency from your app: the old and the new artifacts
-together fail the build with duplicate classes.
+together fail the build with duplicate classes. The face models are loaded from a copy in the
+app's cache directory (`litert-<model name>`), since `CompiledModel` loads from a file.
 
 ### JVM
 
@@ -1211,7 +1213,7 @@ Main dependencies:
 | Source set | Dependencies |
 |---|---|
 | common | kotlinx-datetime 0.6.2, kotlinx-coroutines 1.10.2, Napier 2.7.1, Ktor client 3.2.3 |
-| Android | LiteRT 1.4.2, LiteRT Support API 1.4.2, ML Kit face detection 16.1.7, Ktor OkHttp |
+| Android | LiteRT 2.3.2 (CompiledModel API), ML Kit face detection 16.1.7, Ktor OkHttp |
 | iOS | TensorFlowLiteObjC 2.12.0 (CocoaPods), Ktor Darwin |
 | JVM | JavaCPP TensorFlow Lite 2.21.0-1.5.14, Ktor OkHttp |
 

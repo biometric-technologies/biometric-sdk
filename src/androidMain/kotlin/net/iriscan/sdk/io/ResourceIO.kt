@@ -52,6 +52,9 @@ internal class ResourceIOImpl(private val context: PlatformContext) : ResourceIO
 
     override fun calculateHash(data: ByteArray, method: HashMethod): String = hashOf(data, method)
 
+    /** A file in the app's cache directory, for runtimes that load a model from a path. */
+    internal fun cacheFile(name: String): File = File(context.cacheDir, name)
+
     override fun cacheSave(name: String, data: ByteArray) {
         try {
             File(context.cacheDir, name).writeBytes(data)

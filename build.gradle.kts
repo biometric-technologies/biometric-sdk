@@ -153,6 +153,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    lint {
+        // LiteRT 2.3.2 brings androidx.lifecycle, whose LiveData lint check is built for a newer
+        // lint than AGP 8.7.3's and crashes it ("KaCallableMemberCall, but interface was expected").
+        // The SDK has no LiveData, so the check has nothing to find here.
+        disable += "NullSafeMutableLiveData"
+    }
 }
 
 tasks.register("printVersion") {

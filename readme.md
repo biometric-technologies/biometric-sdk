@@ -1196,7 +1196,7 @@ Requirements:
 - Android SDK with platform 35 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
 - For the iOS targets: macOS with Xcode (CI uses Xcode 16.4) and CocoaPods
 
-Toolchain versions in the build: Kotlin 2.2.20, Gradle 8.14.3 (wrapper), Android Gradle
+Toolchain versions in the build: Kotlin 2.3.0, Gradle 8.14.3 (wrapper), Android Gradle
 Plugin 8.7.3.
 
 ```sh

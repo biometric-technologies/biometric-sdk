@@ -4,8 +4,8 @@ import kotlinx.kover.gradle.plugin.dsl.GroupingEntityType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    kotlin("multiplatform") version "2.2.20"
-    kotlin("native.cocoapods") version "2.2.20"
+    kotlin("multiplatform") version "2.3.0"
+    kotlin("native.cocoapods") version "2.3.0"
     id("io.github.gradle-nexus.publish-plugin") version "2.0.0"
     id("maven-publish")
     id("com.android.library")

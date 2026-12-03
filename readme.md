@@ -293,6 +293,19 @@ recognition do not use native libraries. Releases up to 0.6.0 also depended on
 `org.bytedeco:opencv-platform`, which brought OpenCV, OpenBLAS and CPython natives and needed
 GTK 2 on Linux; it is gone.
 
+Minimum runtime for JVM face operations (face detection, face encoding and photo liveness), read
+from the published native libraries of TensorFlow Lite 2.21.0-1.5.14 and JavaCPP 1.5.14:
+
+| Platform | Minimum | Why |
+|---|---|---|
+| Linux x86_64 and arm64 | Ubuntu 22.04 or a distribution with glibc 2.34 and libstdc++ from GCC 12 or later (`GLIBCXX_3.4.30`, `CXXABI_1.3.9`) | symbol versions the libraries need; RHEL/Rocky 8, Ubuntu 20.04, Debian 11 and Amazon Linux 2 are older |
+| macOS arm64 (Apple Silicon) and x86_64 | macOS 15 | the libraries are linked with a deployment target of macOS 15.0 |
+| Windows x86_64 | not checked | |
+
+Below these versions the face operations cannot load TensorFlow Lite and throw; the rest of the
+SDK keeps working. Iris and fingerprint operations are not affected on any platform: they use no
+native libraries.
+
 ### iOS (CocoaPods)
 
 ```ruby

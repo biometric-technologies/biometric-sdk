@@ -4,8 +4,8 @@ import kotlinx.kover.gradle.plugin.dsl.GroupingEntityType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    kotlin("multiplatform") version "2.2.20"
-    kotlin("native.cocoapods") version "2.2.20"
+    kotlin("multiplatform") version "2.3.0"
+    kotlin("native.cocoapods") version "2.3.0"
     id("io.github.gradle-nexus.publish-plugin") version "2.0.0"
     id("maven-publish")
     id("com.android.library")
@@ -122,9 +122,14 @@ kotlin {
         }
         androidMain {
             dependencies {
-                implementation("org.tensorflow:tensorflow-lite:2.12.0")
-                implementation("org.tensorflow:tensorflow-lite-support:0.4.3")
-                implementation("com.google.mlkit:face-detection:16.1.5")
+                // LiteRT 2 (TensorFlow Lite under its new name) with the CompiledModel API, as AGENTS.md
+                // prescribes for Android. Its native libraries are linked for 16 KB memory pages, which
+                // Google Play requires of apps that target Android 15 or higher; those of TensorFlow Lite
+                // 2.12.0 were not. LiteRT 2 has no Support Library: the face inputs are built in
+                // face/impl/FaceTensors.kt with the same steps.
+                implementation("com.google.ai.edge.litert:litert:2.3.2")
+                // 16.1.5 ships 4 KB aligned native libraries; 16.1.7 is built for 16 KB pages.
+                implementation("com.google.mlkit:face-detection:16.1.7")
                 implementation("io.ktor:ktor-client-okhttp:3.2.3")
             }
         }
@@ -142,11 +147,17 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+    }
+    lint {
+        // LiteRT 2.3.2 brings androidx.lifecycle, whose LiveData lint check is built for a newer
+        // lint than AGP 8.7.3's and crashes it ("KaCallableMemberCall, but interface was expected").
+        // The SDK has no LiveData, so the check has nothing to find here.
+        disable += "NullSafeMutableLiveData"
     }
 }
 

@@ -341,6 +341,14 @@ Keep iris and fingerprint in the application and run the face operations in a se
 as above, or build TensorFlow Lite's JavaCPP presets with an older deployment target (macOS 11 is
 possible; open an issue if you need it).
 
+TensorFlow Lite 2.21 also changes how the JVM runs FaceNet-type models with 8-bit weights: its
+XNNPACK kernels now take the whole model, which makes encoding several times faster but moves
+templates slightly. The same face crop encoded with TensorFlow Lite 2.10 and with 2.21 gives
+templates up to about 0.017 apart (face distance, 0 to 2), and distances between different photos
+moved by at most 0.003 on the samples. With the usual threshold of 1.0 this does not change a
+match. JVM face templates made with releases up to 0.6.x also come from another face detector
+(OpenCV, now BlazeFace), so the crop itself differs: re-enroll them, or re-check your threshold.
+
 ### iOS (CocoaPods)
 
 ```ruby

@@ -309,7 +309,7 @@ from the published native libraries of TensorFlow Lite 2.21.0-1.5.14 and JavaCPP
 |---|---|---|
 | Linux x86_64 and arm64 | glibc 2.34 and libstdc++ from GCC 12 or later (`GLIBCXX_3.4.30`, `CXXABI_1.3.9`): Ubuntu 22.04 and 24.04, Debian 12, Amazon Linux 2023 | symbol versions the libraries need. Not enough: Ubuntu 20.04, Debian 11, RHEL 8 and Amazon Linux 2 (older glibc), and RHEL 9 with its rebuilds (glibc 2.34, but libstdc++ from GCC 11) |
 | macOS arm64 (Apple Silicon) and x86_64 | macOS 15 | the libraries are linked with a deployment target of macOS 15.0 |
-| Windows x86_64 | checked on Windows Server 2022 and 2025 | the libraries bring the Visual C++ runtime they need, so nothing else is installed. Windows on ARM has no TensorFlow Lite natives |
+| Windows x86_64 | checked on Windows Server 2022 and 2025 | the libraries bring the Visual C++ runtime they need, so nothing else is installed. On Windows 11 on ARM, run an x64 JDK: Windows emulates it and it loads these libraries (checked; face operations about 2 to 3 times slower). An arm64 JDK finds no TensorFlow Lite natives |
 
 Below these versions the face operations cannot load TensorFlow Lite; the rest of the SDK keeps
 working. Initialization logs `Face operations are unavailable` with the cause, for example

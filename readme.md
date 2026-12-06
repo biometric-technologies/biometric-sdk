@@ -313,13 +313,47 @@ from the published native libraries of TensorFlow Lite 2.21.0-1.5.14 and JavaCPP
 
 | Platform | Minimum | Why |
 |---|---|---|
-| Linux x86_64 and arm64 | Ubuntu 22.04 or a distribution with glibc 2.34 and libstdc++ from GCC 12 or later (`GLIBCXX_3.4.30`, `CXXABI_1.3.9`) | symbol versions the libraries need; RHEL/Rocky 8, Ubuntu 20.04, Debian 11 and Amazon Linux 2 are older |
+| Linux x86_64 and arm64 | glibc 2.34 and libstdc++ from GCC 12 or later (`GLIBCXX_3.4.30`, `CXXABI_1.3.9`): Ubuntu 22.04 and 24.04, Debian 12, Amazon Linux 2023 | symbol versions the libraries need. Not enough: Ubuntu 20.04, Debian 11, RHEL 8 and Amazon Linux 2 (older glibc), and RHEL 9 with its rebuilds (glibc 2.34, but libstdc++ from GCC 11) |
 | macOS arm64 (Apple Silicon) and x86_64 | macOS 15 | the libraries are linked with a deployment target of macOS 15.0 |
-| Windows x86_64 | not checked | |
+| Windows x86_64 | checked on Windows Server 2022 and 2025 | the libraries bring the Visual C++ runtime they need, so nothing else is installed. On Windows 11 on ARM, run an x64 JDK: Windows emulates it and it loads these libraries (checked; face operations about 2 to 3 times slower). An arm64 JDK finds no TensorFlow Lite natives |
 
-Below these versions the face operations cannot load TensorFlow Lite and throw; the rest of the
-SDK keeps working. Iris and fingerprint operations are not affected on any platform: they use no
-native libraries.
+Below these versions the face operations cannot load TensorFlow Lite; the rest of the SDK keeps
+working. Initialization logs `Face operations are unavailable` with the cause, for example
+``version `GLIBCXX_3.4.30' not found`` on RHEL 9 or ``version `GLIBC_2.29' not found`` on RHEL 8,
+and every face operation then throws `IllegalStateException: Face operations are unavailable`.
+Iris and fingerprint operations are not affected on any platform: they use no native libraries.
+Checked with the JVM sample of biometric-sdk-samples, built once on Ubuntu 24.04 and run
+unchanged in containers: face works on Ubuntu 22.04 and 24.04, Debian 12 and Amazon Linux 2023,
+and fails as described on Ubuntu 20.04, RHEL 8, RHEL 9 and Amazon Linux 2, where iris works.
+
+**Face operations on an older Linux.** The requirement is on the libraries in the user space the
+JVM runs in, not on the kernel, so a container with a newer distribution is enough, also on a
+RHEL 8 or 9 or an Amazon Linux 2 host (Docker or Podman):
+
+```dockerfile
+# Ubuntu 22.04; eclipse-temurin:17-jre-noble (Ubuntu 24.04) works as well
+FROM eclipse-temurin:17-jre-jammy
+COPY build/libs/app.jar /app/app.jar
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+```
+
+Alpine-based images cannot work: the libraries are built for glibc, and Alpine has musl. On a host
+or in an image, `ldd --version` shows the glibc version and
+`strings /usr/lib*/libstdc++.so.6 /usr/lib/*/libstdc++.so.6 2>/dev/null | grep GLIBCXX_3.4.30`
+whether libstdc++ is new enough.
+
+**Older macOS.** For a desktop application on macOS 14 or earlier there is no such workaround.
+Keep iris and fingerprint in the application and run the face operations in a service on Linux,
+as above, or build TensorFlow Lite's JavaCPP presets with an older deployment target (macOS 11 is
+possible; open an issue if you need it).
+
+TensorFlow Lite 2.21 also changes how the JVM runs FaceNet-type models with 8-bit weights: its
+XNNPACK kernels now take the whole model, which makes encoding several times faster but moves
+templates slightly. The same face crop encoded with TensorFlow Lite 2.10 and with 2.21 gives
+templates up to about 0.017 apart (face distance, 0 to 2), and distances between different photos
+moved by at most 0.003 on the samples. With the usual threshold of 1.0 this does not change a
+match. JVM face templates made with releases up to 0.6.x also come from another face detector
+(OpenCV, now BlazeFace), so the crop itself differs: re-enroll them, or re-check your threshold.
 
 ### iOS (CocoaPods)
 
@@ -1197,7 +1231,7 @@ Requirements:
 - For the iOS targets: macOS with Xcode (CI uses Xcode 16.4) and CocoaPods
 
 Toolchain versions in the build: Kotlin 2.3.0, Gradle 8.14.3 (wrapper), Android Gradle
-Plugin 8.7.3.
+Plugin 8.13.2.
 
 ```sh
 ./gradlew jvmTest                          # common and JVM tests on the JVM

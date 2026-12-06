@@ -63,7 +63,7 @@ implementation("net.iriscan:biometric-sdk-jvm:0.7.0")
 
 ```ruby
 # iOS, Podfile
-pod 'BiometricSdk', '~> 0.7.0'
+pod 'BiometricSdk', :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git', :tag => '0.7.0'
 ```
 
 Configure once, then compare two eye images:
@@ -361,9 +361,15 @@ match. JVM face templates made with releases up to 0.6.x also come from another 
 platform :ios, '13.0'
 
 target 'YourApp' do
-  pod 'BiometricSdk', '~> 0.7.0'
+  pod 'BiometricSdk', :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git', :tag => '0.7.0'
 end
 ```
+
+CocoaPods trunk, the central pod index, became read-only on 2 December 2026 and takes no
+new versions, so releases from 0.7.0 on are not on cocoapods.org: the pod is installed from
+its git repository and tag, as above. Versions up to 0.6.x stay installable with
+`pod 'BiometricSdk', '~> 0.6'`. The `TensorFlowLiteObjC` dependency is still resolved from
+trunk, where existing versions remain available.
 
 The pod is a static framework named `BiometricSdk` and depends on the
 `TensorFlowLiteObjC` pod, version 2.12.0. The podspec and the prebuilt XCFramework are
@@ -1273,8 +1279,9 @@ Two GitHub Actions workflows live in `.github/workflows`:
    shut down in June 2025.
 3. `cocoapods` (macOS, Xcode 16.4) builds the release XCFramework with
    `podPublishReleaseXCFramework`, commits it to
-   `biometric-technologies/biometric-sdk-cocoapods-release`, tags it with the version and
-   runs `pod trunk push BiometricSdk.podspec`.
+   `biometric-technologies/biometric-sdk-cocoapods-release` (the checkout uses the deploy key
+   in the `COCOAPODS_GIT_DEPLOY_KEY` secret) and tags it with the version. It no longer runs
+   `pod trunk push`: CocoaPods trunk is read-only since 2 December 2026.
 4. `git-release` creates a GitHub release named `v<version>` with the JAR and AAR files
    and the zipped XCFramework.
 

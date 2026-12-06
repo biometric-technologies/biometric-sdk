@@ -1225,7 +1225,7 @@ Requirements:
 - For the iOS targets: macOS with Xcode (CI uses Xcode 16.4) and CocoaPods
 
 Toolchain versions in the build: Kotlin 2.2.20, Gradle 8.14.3 (wrapper), Android Gradle
-Plugin 8.7.3.
+Plugin 8.13.2.
 
 ```sh
 ./gradlew jvmTest                          # common and JVM tests on the JVM

@@ -117,9 +117,10 @@ class ModelTensorSizeTest {
         }
 
     /**
-     * Runs [test] with the `file:` path of [model]. bytedeco's tensorflow-lite 2.10.0-1.5.8 has
-     * natives only for [PLATFORMS_WITH_NATIVES]; elsewhere (the macOS arm64 runner of the CI build
-     * job) the test returns without running, as IrisDatasetBenchmark does without a dataset.
+     * Runs [test] with the `file:` path of [model]. build.gradle.kts adds TensorFlow Lite natives
+     * for [PLATFORMS_WITH_NATIVES], the platforms the SDK supports on the JVM; on any other the test
+     * returns without running. macOS arm64 is in the list since 2.21.0-1.5.14, so the Apple Silicon
+     * runner of the CI build job runs it too instead of skipping it.
      */
     private fun withModel(model: ByteArray = MEAN_MODEL, test: (path: String) -> Unit) {
         if (Loader.getPlatform() !in PLATFORMS_WITH_NATIVES) {
@@ -140,7 +141,7 @@ class ModelTensorSizeTest {
     }
 
     private companion object {
-        val PLATFORMS_WITH_NATIVES = setOf("linux-x86_64", "linux-arm64", "macosx-x86_64", "windows-x86_64")
+        val PLATFORMS_WITH_NATIVES = setOf("linux-x86_64", "linux-arm64", "macosx-x86_64", "macosx-arm64", "windows-x86_64")
 
         /**
          * The smallest model with an input and an output of different sizes (436 bytes): one MEAN

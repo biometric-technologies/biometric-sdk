@@ -166,11 +166,8 @@ jobs:
           git tag $PROJECT_VERSION
           git push --tags
 
-      - name: Release library to Cocoapods
-        working-directory: ./biometric-sdk-cocoapods-release
-        run: pod trunk push BiometricSdk.podspec
-        env:
-          COCOAPODS_TRUNK_TOKEN: ${{ secrets.COCOAPODS_TRUNK_TOKEN }}
+      # No `pod trunk push`: CocoaPods trunk became read-only on 2 December 2026 and accepts no
+      # new versions. Apps install the pod from the tagged sources repository instead (README).
 
       - name: Zip artifact sources
         run: zip -r biometric-sdk-xcframework-$PROJECT_VERSION-sources.zip ./build/cocoapods/publish/release/BiometricSdk.xcframework

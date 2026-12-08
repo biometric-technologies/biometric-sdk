@@ -63,7 +63,7 @@ implementation("net.iriscan:biometric-sdk-jvm:0.7.0")
 
 ```ruby
 # iOS, Podfile
-pod 'BiometricSdk', '~> 0.7.0'
+pod 'BiometricSdk', :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git', :tag => '0.7.0'
 ```
 
 Configure once, then compare two eye images:
@@ -197,7 +197,7 @@ flowchart TD
         ISO["iris.record.iso, finger.record.iso<br/>ISO/IEC 19794-6 and 19794-2"]
     end
     subgraph android["androidMain"]
-        ANDR["Bitmap, ByteArray, Context<br/>ML Kit face detection<br/>TensorFlow Lite 2.12<br/>Ktor OkHttp"]
+        ANDR["Bitmap, ByteArray, Context<br/>ML Kit face detection<br/>LiteRT 2.3 CompiledModel<br/>Ktor OkHttp"]
     end
     subgraph ios["iosMain"]
         IOSN["CGImageRef wrapper, NSData<br/>Vision framework<br/>TensorFlowLiteObjC 2.12<br/>Ktor Darwin"]
@@ -255,7 +255,7 @@ trace id is attached to the log lines of one face operation when debug logging i
 | Platform | Artifact | Notes |
 |---|---|---|
 | Kotlin Multiplatform | `net.iriscan:biometric-sdk:<version>` | Gradle metadata selects the Android or JVM variant |
-| Android | `net.iriscan:biometric-sdk-android:<version>` | AAR, `minSdk` 23, compiled against SDK 35; a `-debug` variant is also published |
+| Android | `net.iriscan:biometric-sdk-android:<version>` | AAR, `minSdk` 24, compiled against SDK 35; a `-debug` variant is also published |
 | JVM | `net.iriscan:biometric-sdk-jvm:<version>` | Java 11 bytecode or newer |
 | iOS | CocoaPods pod `BiometricSdk` | Static framework, deployment target iOS 13.0 |
 
@@ -273,8 +273,14 @@ dependencies {
 
 The library manifest declares no permissions. If you load models over HTTPS, add
 `<uses-permission android:name="android.permission.INTERNET"/>` to your app manifest.
-The AAR brings in TensorFlow Lite 2.12.0, TensorFlow Lite Support 0.4.3 and ML Kit
-face detection 16.1.5 as dependencies.
+The AAR brings in LiteRT 2.3.2 (TensorFlow Lite under its new name; the SDK uses its
+`CompiledModel` API) and ML Kit face detection 16.1.7 as dependencies, both from Google's Maven
+repository (`google()`). Their native libraries are linked for 16 KB memory pages, which Google
+Play requires of apps that target Android 15 or higher. The minimum Android version is 7.0
+(API 24). LiteRT keeps some `org.tensorflow.lite` classes, so remove any
+`org.tensorflow:tensorflow-lite*` dependency from your app: the old and the new artifacts
+together fail the build with duplicate classes. The face models are loaded from a copy in the
+app's cache directory (`litert-<model name>`), since `CompiledModel` loads from a file.
 
 ### JVM
 
@@ -341,15 +347,29 @@ Keep iris and fingerprint in the application and run the face operations in a se
 as above, or build TensorFlow Lite's JavaCPP presets with an older deployment target (macOS 11 is
 possible; open an issue if you need it).
 
+TensorFlow Lite 2.21 also changes how the JVM runs FaceNet-type models with 8-bit weights: its
+XNNPACK kernels now take the whole model, which makes encoding several times faster but moves
+templates slightly. The same face crop encoded with TensorFlow Lite 2.10 and with 2.21 gives
+templates up to about 0.017 apart (face distance, 0 to 2), and distances between different photos
+moved by at most 0.003 on the samples. With the usual threshold of 1.0 this does not change a
+match. JVM face templates made with releases up to 0.6.x also come from another face detector
+(OpenCV, now BlazeFace), so the crop itself differs: re-enroll them, or re-check your threshold.
+
 ### iOS (CocoaPods)
 
 ```ruby
 platform :ios, '13.0'
 
 target 'YourApp' do
-  pod 'BiometricSdk', '~> 0.7.0'
+  pod 'BiometricSdk', :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git', :tag => '0.7.0'
 end
 ```
+
+CocoaPods trunk, the central pod index, became read-only on 2 December 2026 and takes no
+new versions, so releases from 0.7.0 on are not on cocoapods.org: the pod is installed from
+its git repository and tag, as above. Versions up to 0.6.x stay installable with
+`pod 'BiometricSdk', '~> 0.6'`. The `TensorFlowLiteObjC` dependency is still resolved from
+trunk, where existing versions remain available.
 
 The pod is a static framework named `BiometricSdk` and depends on the
 `TensorFlowLiteObjC` pod, version 2.12.0. The podspec and the prebuilt XCFramework are
@@ -1216,8 +1236,8 @@ Requirements:
 - Android SDK with platform 35 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
 - For the iOS targets: macOS with Xcode (CI uses Xcode 16.4) and CocoaPods
 
-Toolchain versions in the build: Kotlin 2.2.20, Gradle 8.14.3 (wrapper), Android Gradle
-Plugin 8.7.3.
+Toolchain versions in the build: Kotlin 2.3.0, Gradle 8.14.3 (wrapper), Android Gradle
+Plugin 8.13.2.
 
 ```sh
 ./gradlew jvmTest                          # common and JVM tests on the JVM
@@ -1233,7 +1253,7 @@ Main dependencies:
 | Source set | Dependencies |
 |---|---|
 | common | kotlinx-datetime 0.6.2, kotlinx-coroutines 1.10.2, Napier 2.7.1, Ktor client 3.2.3 |
-| Android | TensorFlow Lite 2.12.0, TensorFlow Lite Support 0.4.3, ML Kit face detection 16.1.5, Ktor OkHttp |
+| Android | LiteRT 2.3.2 (CompiledModel API), ML Kit face detection 16.1.7, Ktor OkHttp |
 | iOS | TensorFlowLiteObjC 2.12.0 (CocoaPods), Ktor Darwin |
 | JVM | JavaCPP TensorFlow Lite 2.21.0-1.5.14, Ktor OkHttp |
 
@@ -1259,8 +1279,9 @@ Two GitHub Actions workflows live in `.github/workflows`:
    shut down in June 2025.
 3. `cocoapods` (macOS, Xcode 16.4) builds the release XCFramework with
    `podPublishReleaseXCFramework`, commits it to
-   `biometric-technologies/biometric-sdk-cocoapods-release`, tags it with the version and
-   runs `pod trunk push BiometricSdk.podspec`.
+   `biometric-technologies/biometric-sdk-cocoapods-release` (the checkout uses the deploy key
+   in the `COCOAPODS_GIT_DEPLOY_KEY` secret) and tags it with the version. It no longer runs
+   `pod trunk push`: CocoaPods trunk is read-only since 2 December 2026.
 4. `git-release` creates a GitHub release named `v<version>` with the JAR and AAR files
    and the zipped XCFramework.
 

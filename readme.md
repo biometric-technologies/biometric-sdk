@@ -63,7 +63,9 @@ implementation("net.iriscan:biometric-sdk-jvm:0.7.0")
 
 ```ruby
 # iOS, Podfile
-pod 'BiometricSdk', :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git', :tag => '0.7.0'
+pod 'BiometricSdk',
+    :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git',
+    :tag => '0.7.0'
 ```
 
 Configure once, then compare two eye images:
@@ -183,45 +185,33 @@ The project is a single Gradle module with the source sets `commonMain`,
 | `exception` | `SdkException`, `SdkInitializationException`, `SdkNotInitializedException`; `io.exception` holds `IOException` and `UnknownFormatException` |
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
     APP["Application"]
     subgraph common["commonMain: shared Kotlin"]
         FACTORY["BiometricSdkFactory<br/>configBuilder / initialize / getInstance"]
         OPS["BiometricSdkOperations"]
-        IO["io()<br/>image codecs, conversion, records"]
         IRIS["iris()<br/>segmentation, encoding, matching, quality"]
-        FACE["face()<br/>operations, alignment, matcher"]
         FINGER["finger()<br/>minutiae and matching, SourceAFIS port"]
-        RES["ResourceIO<br/>model loading and cache"]
+        IO["io()<br/>image codecs, conversion, records"]
+        FACE["face()<br/>operations, alignment, matcher"]
         CORE["core<br/>Image, MemoryStream, ZLib, CRC-32, SHA-256"]
-        ISO["iris.record.iso, finger.record.iso<br/>ISO/IEC 19794-6 and 19794-2"]
+        ISO["iris.record.iso, finger.record.iso<br/>ISO/IEC 19794-6 and 19794-2<br/>also used directly by the app"]
+        RES["ResourceIO<br/>model loading and cache"]
     end
-    subgraph android["androidMain"]
-        ANDR["Bitmap, ByteArray, Context<br/>ML Kit face detection<br/>LiteRT 2.3 CompiledModel<br/>Ktor OkHttp"]
-    end
-    subgraph ios["iosMain"]
-        IOSN["CGImageRef wrapper, NSData<br/>Vision framework<br/>TensorFlowLiteObjC 2.12<br/>Ktor Darwin"]
-    end
-    subgraph jvm["jvmMain"]
-        JVMN["BufferedImage, ByteArray<br/>BlazeFace face detector<br/>TensorFlow Lite 2.21 via JavaCPP<br/>Ktor OkHttp"]
+    subgraph platform["Platform code: expect / actual"]
+        direction LR
+        ANDR["<b>androidMain</b><br/>Bitmap, ByteArray, Context<br/>ML Kit face detection<br/>LiteRT 2.3 CompiledModel<br/>Ktor OkHttp"]
+        IOSN["<b>iosMain</b><br/>CGImageRef wrapper, NSData<br/>Vision framework<br/>TensorFlowLiteObjC 2.12<br/>Ktor Darwin"]
+        JVMN["<b>jvmMain</b><br/>BufferedImage, ByteArray<br/>BlazeFace face detector<br/>TensorFlow Lite 2.21 via JavaCPP<br/>Ktor OkHttp"]
     end
     APP --> FACTORY --> OPS
-    OPS --> IO
-    OPS --> IRIS
-    OPS --> FACE
-    OPS --> FINGER
-    IRIS --> CORE
-    FINGER --> CORE
-    IO --> CORE
+    OPS --> IRIS & FINGER & IO & FACE
+    IRIS & FINGER & IO --> CORE
     IO --> ISO
-    APP -.->|"used directly"| ISO
     FACE --> RES
-    FACE -.->|"expect / actual"| ANDR
-    FACE -.->|"expect / actual"| IOSN
-    FACE -.->|"expect / actual"| JVMN
-    RES -.->|"expect / actual"| ANDR
-    RES -.->|"expect / actual"| IOSN
-    RES -.->|"expect / actual"| JVMN
+    FACE -.-> platform
+    RES -.-> platform
 ```
 
 ### How platform code is split
@@ -361,7 +351,9 @@ match. JVM face templates made with releases up to 0.6.x also come from another 
 platform :ios, '13.0'
 
 target 'YourApp' do
-  pod 'BiometricSdk', :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git', :tag => '0.7.0'
+  pod 'BiometricSdk',
+      :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git',
+      :tag => '0.7.0'
 end
 ```
 
@@ -582,27 +574,36 @@ from several threads.
 ### Pipeline
 
 ```mermaid
-flowchart TD
-    IN["Eye image"] --> GRAY["Grayscale, BT.601 luma"]
-    GRAY --> SMALL["Working copy: area-average downscale<br/>shorter side about workingSize = 240 px"]
-    SMALL --> REFL["Reflection mask: saturated pixels and compact bright spots<br/>dilated, then inpainted from darker neighbours"]
-    REFL --> BLOBS["Pupil candidates: up to 8 dark blobs<br/>centroid and equivalent radius"]
-    BLOBS --> PUPIL["Pupil circle: integro-differential operator<br/>64 directions in 8 sectors, 0.375 sector quantile<br/>coarse search, refinement, glint-ring check"]
-    PUPIL --> LIMBUS["Limbus circle, two stages<br/>lateral sectors only, wide radial derivative<br/>innermost strong edge, then centre and radius refined"]
-    LIMBUS --> LIDS{"detectEyelids"}
-    LIDS -->|"true"| LIDFIT["Upper and lower eyelids<br/>3 vertical bands, parabola or line"]
-    LIDS -->|"false"| UNWRAP
-    LIDFIT --> UNWRAP["Rubber-sheet unwrap at full resolution<br/>256 x 64 texture"]
-    UNWRAP --> MASK["Mask: outside image, reflections, eyelids,<br/>intensity outliers beyond 3 robust sigma"]
-    MASK --> ENOUGH{"usable texture at least 20%"}
-    ENOUGH -->|"no"| FAIL["null: failure to enroll"]
-    ENOUGH -->|"yes"| BANDS["16 radial bands, mean removed"]
-    BANDS --> GABOR["1D log-Gabor filter per band via FFT<br/>wavelength 18 px, sigmaOnF 0.5"]
-    GABOR --> BITS["2 phase bits at 128 angular positions<br/>validity mask, 15% weakest responses masked"]
-    BITS --> TEMPLATE["IR2 template<br/>4096-bit code + 4096-bit mask = 1,032 bytes"]
-    TEMPLATE --> MATCH["Masked fractional Hamming distance<br/>circular shifts of plus or minus 8 columns<br/>normalized for compared bits"]
-    MATCH --> SCORE["score = 1 - HD, compared with threshold 0.67"]
-    MASK --> QUALITY["Quality assessment<br/>ISO/IEC 29794-6 components"]
+%%{init: {"flowchart": {"wrappingWidth": 300}}}%%
+flowchart LR
+    subgraph seg["1-4. Segmentation"]
+        direction TB
+        IN["Eye image"] --> GRAY["Grayscale, BT.601 luma"]
+        GRAY --> SMALL["Working copy: area-average downscale,<br/>shorter side about workingSize = 240 px"]
+        SMALL --> REFL["Reflection mask: saturated pixels and compact bright spots,<br/>dilated, then inpainted from darker neighbours"]
+        REFL --> BLOBS["Pupil candidates: up to 8 dark blobs,<br/>centroid and equivalent radius"]
+        BLOBS --> PUPIL["Pupil circle: integro-differential operator,<br/>64 directions in 8 sectors, 0.375 sector quantile;<br/>coarse search, refinement, glint-ring check"]
+        PUPIL --> LIMBUS["Limbus circle in two stages:<br/>lateral sectors only, wide radial derivative,<br/>innermost strong edge, then centre and radius refined"]
+        LIMBUS --> LIDFIT["Upper and lower eyelids if detectEyelids:<br/>3 vertical bands, parabola or line"]
+    end
+    subgraph norm["5. Normalization"]
+        direction TB
+        UNWRAP["Rubber-sheet unwrap at full resolution,<br/>256 x 64 texture"]
+        UNWRAP --> MASK["Mask: outside image, reflections, eyelids,<br/>intensity outliers beyond 3 robust sigma"]
+        MASK --> QUALITY["Quality assessment,<br/>ISO/IEC 29794-6 components"]
+        MASK --> ENOUGH{"Usable texture<br/>at least 20%?"}
+        ENOUGH -->|"no"| FAIL["null: failure to enroll"]
+        ENOUGH -->|"yes"| BANDS["16 radial bands, mean removed"]
+    end
+    subgraph enc["6-8. Encoding and matching"]
+        direction TB
+        GABOR["1D log-Gabor filter per band via FFT,<br/>wavelength 18 px, sigmaOnF 0.5"]
+        GABOR --> BITS["2 phase bits at 128 angular positions,<br/>validity mask, 15% weakest responses masked"]
+        BITS --> TEMPLATE["IR2 template: 4096-bit code<br/>+ 4096-bit mask = 1,032 bytes"]
+        TEMPLATE --> MATCH["Masked fractional Hamming distance,<br/>circular shifts of ±8 columns,<br/>normalized for compared bits"]
+        MATCH --> SCORE["score = 1 - HD,<br/>compared with threshold 0.67"]
+    end
+    seg --> norm --> enc
 ```
 
 #### 1. Preparation and reflection removal
@@ -886,7 +887,8 @@ devices.
 Note that for faces `matchScore` is a distance, unlike the iris matcher's similarity.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
     IMG["NativeImage"] --> DET["Platform face detector<br/>Android: ML Kit<br/>iOS: Vision<br/>JVM: BlazeFace in TFLite"]
     DET --> CROP["Face crop"]
     CROP --> PRE1["Resize to model input<br/>per-image standardization"]

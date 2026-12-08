@@ -845,17 +845,17 @@ if (q == null || !q.isAcceptable) {
 }
 ```
 
-| Metric (`IrisQuality`) | How it is measured | Default threshold (`IrisQualityProperties`) | Issue |
-|---|---|---|---|
-| `usableIrisArea` | Share of the normalized iris not masked by eyelids, eyelashes, reflections or image borders, 0 to 100 | `minUsableIrisArea` 70 | `LOW_USABLE_IRIS_AREA` |
-| `irisScleraContrast` | `100 * (S - I) / (S + I)`; medians of sclera (1.1 to 1.25 iris radii) and outer iris in the lateral sectors; 0 if the sclera is outside the image | `minIrisScleraContrast` 5 | `LOW_IRIS_SCLERA_CONTRAST` |
-| `irisPupilContrast` | `100 * (I - P) / (I + P)`; inner iris median and the lower quartile of pupil samples, which suppresses glints | `minIrisPupilContrast` 30 | `LOW_IRIS_PUPIL_CONTRAST` |
-| `greyScaleUtilisation` | Entropy of the 256-bin image histogram, bits | `minGreyScaleUtilisation` 6 | `LOW_GREY_SCALE_UTILISATION` |
-| `irisRadius` | Limbus radius, pixels | `minIrisRadius` 75 | `SMALL_IRIS` |
-| `pupilIrisRatio` | `100 * pupil radius / iris radius` | `pupilIrisRatioRange` 20 to 70 | `PUPIL_TOO_SMALL_OR_LARGE` |
-| `irisPupilConcentricity` | `100 * (1 - centre distance / iris radius)` | `minIrisPupilConcentricity` 90 | `LOW_CONCENTRICITY` |
-| `marginAdequacy` | Worst margin between iris and image border, relative to 0.6 iris radius left and right and 0.2 iris radius top and bottom, capped at 100 | `minMarginAdequacy` 80 | `IRIS_TOO_CLOSE_TO_EDGE` |
-| `sharpness` | Daugman's focus measure: power of the response to an 8 x 8 kernel (-1 outside, +3 in the central 4 x 4) over the visible iris, after scaling the image so that the iris radius is at most about 100 px; mapped to 0 to 100 by `x^2 / (x^2 + 120^2)` | `minSharpness` 50 | `OUT_OF_FOCUS` |
+| Metric (`IrisQuality`) | How it is measured | Default threshold (`IrisQualityProperties`) and issue |
+|---|---|---|
+| `usableIrisArea` | Share of the normalized iris not masked by eyelids, eyelashes, reflections or image borders, 0 to 100 | `minUsableIrisArea` = 70<br>→ `LOW_USABLE_IRIS_AREA` |
+| `irisScleraContrast` | `100 * (S - I) / (S + I)`; medians of sclera (1.1 to 1.25 iris radii) and outer iris in the lateral sectors; 0 if the sclera is outside the image | `minIrisScleraContrast` = 5<br>→ `LOW_IRIS_SCLERA_CONTRAST` |
+| `irisPupilContrast` | `100 * (I - P) / (I + P)`; inner iris median and the lower quartile of pupil samples, which suppresses glints | `minIrisPupilContrast` = 30<br>→ `LOW_IRIS_PUPIL_CONTRAST` |
+| `greyScaleUtilisation` | Entropy of the 256-bin image histogram, bits | `minGreyScaleUtilisation` = 6<br>→ `LOW_GREY_SCALE_UTILISATION` |
+| `irisRadius` | Limbus radius, pixels | `minIrisRadius` = 75<br>→ `SMALL_IRIS` |
+| `pupilIrisRatio` | `100 * pupil radius / iris radius` | `pupilIrisRatioRange` = 20 to 70<br>→ `PUPIL_TOO_SMALL_OR_LARGE` |
+| `irisPupilConcentricity` | `100 * (1 - centre distance / iris radius)` | `minIrisPupilConcentricity` = 90<br>→ `LOW_CONCENTRICITY` |
+| `marginAdequacy` | Worst margin between iris and image border, relative to 0.6 iris radius left and right and 0.2 iris radius top and bottom, capped at 100 | `minMarginAdequacy` = 80<br>→ `IRIS_TOO_CLOSE_TO_EDGE` |
+| `sharpness` | Daugman's focus measure: power of the response to an 8 x 8 kernel (-1 outside, +3 in the central 4 x 4) over the visible iris, after scaling the image so that the iris radius is at most about 100 px; mapped to 0 to 100 by `x^2 / (x^2 + 120^2)` | `minSharpness` = 50<br>→ `OUT_OF_FOCUS` |
 
 `score` (0 to 100) is the usable iris area multiplied by `min(1, value / threshold)` for
 every other metric, so each metric below its threshold reduces it proportionally.
@@ -1065,13 +1065,23 @@ identical to the SourceAFIS ISO 2005 export byte for byte, and identical scores 
 Face and liveness models are loaded through `ResourceIO`, which is initialized by
 `BiometricSdkFactory.initialize`. A model `path` has the form `location:path`:
 
-| Prefix | Android | iOS | JVM | Example |
-|---|---|---|---|---|
-| `assets:` | APK assets | | | `assets:models/facenet.tflite` |
-| `bundle:` | | Main bundle resource (name and extension) | | `bundle:facenet.tflite` |
-| `classpath:` | yes | | yes | `classpath:/models/facenet.tflite` |
-| `file:` | File in the app's internal files directory (`Context.openFileInput`) | Absolute path | Absolute path | `file:/opt/models/facenet.tflite` |
-| `https:` | yes | yes | yes | `https://example.com/facenet.tflite` |
+| Prefix | Android | iOS | JVM |
+|---|---|---|---|
+| `assets:` | APK assets | no | no |
+| `bundle:` | no | Main bundle resource (name and extension) | no |
+| `classpath:` | yes | no | yes |
+| `file:` | File in the app's internal files directory (`Context.openFileInput`) | Absolute path | Absolute path |
+| `https:` | yes | yes | yes |
+
+Examples:
+
+```text
+assets:models/facenet.tflite
+bundle:facenet.tflite
+classpath:/models/facenet.tflite
+file:/opt/models/facenet.tflite
+https://example.com/facenet.tflite
+```
 
 Local paths are read on every initialization. `https:` resources are downloaded with
 Ktor and cached under a fixed name per
@@ -1107,9 +1117,9 @@ configuration takes it yet.
 | Source | The model | SHA-256 |
 |---|---|---|
 | `ModelSource.BuiltIn` | The SDK's own model for the operation; an operation without one rejects it | none |
-| `ModelSource.AppResource("models/facenet.tflite")` | Shipped in the app: a classpath resource on the JVM, an asset on Android, a main bundle resource on iOS, by its path from the root | optional |
-| `ModelSource.File("/opt/models/facenet.tflite")` | A file on the device, by its absolute path (on Android too) | optional |
-| `ModelSource.Download("https://models.example.com/facenet.tflite", sha256)` | Downloaded at the first initialization and cached on the device | required |
+| `ModelSource.AppResource(path)` | Shipped in the app: a classpath resource on the JVM, an asset on Android, a main bundle resource on iOS, by its path from the root, such as `"models/facenet.tflite"` | optional |
+| `ModelSource.File(path)` | A file on the device, by its absolute path (on Android too), such as `"/opt/models/facenet.tflite"` | optional |
+| `ModelSource.Download(url, sha256)` | Downloaded from an `https://` URL at the first initialization and cached on the device | required |
 
 A checksum is the SHA-256 of the file as `sha256sum` prints it; CRC-32 is not accepted.
 A download is cached under its checksum, so a new model never reuses an old cached file,

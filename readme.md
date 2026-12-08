@@ -188,7 +188,7 @@ The project is a single Gradle module with the source sets `commonMain`,
 | `exception` | `SdkException`, `SdkInitializationException`, `SdkNotInitializedException`; `io.exception` holds `IOException` and `UnknownFormatException` |
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 220}}}%%
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 240}}}%%
 flowchart TD
     APP["Application"]
     subgraph common["commonMain: shared Kotlin"]
@@ -580,7 +580,7 @@ from several threads.
 ### Pipeline
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 220}}}%%
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 240}}}%%
 flowchart LR
     subgraph seg["1-4. Segmentation"]
         direction TB
@@ -892,7 +892,7 @@ devices.
 Note that for faces `matchScore` is a distance, unlike the iris matcher's similarity.
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 220}}}%%
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 240}}}%%
 flowchart TD
     IMG["NativeImage"] --> DET["Platform face detector<br/>Android: ML Kit<br/>iOS: Vision<br/>JVM: BlazeFace in TFLite"]
     DET --> CROP["Face crop"]

@@ -185,33 +185,30 @@ The project is a single Gradle module with the source sets `commonMain`,
 | `exception` | `SdkException`, `SdkInitializationException`, `SdkNotInitializedException`; `io.exception` holds `IOException` and `UnknownFormatException` |
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
     APP["Application"]
     subgraph common["commonMain: shared Kotlin"]
         FACTORY["BiometricSdkFactory<br/>configBuilder / initialize / getInstance"]
         OPS["BiometricSdkOperations"]
-        IRIS["iris()<br/>segmentation, encoding, matching, quality"]
-        FINGER["finger()<br/>minutiae and matching, SourceAFIS port"]
-        IO["io()<br/>image codecs, conversion, records"]
-        FACE["face()<br/>operations, alignment, matcher"]
-        CORE["core<br/>Image, MemoryStream, ZLib, CRC-32, SHA-256"]
-        ISO["iris.record.iso, finger.record.iso<br/>ISO/IEC 19794-6 and 19794-2<br/>also used directly by the app"]
-        RES["ResourceIO<br/>model loading and cache"]
+        IRIS["iris()<br/>segmentation, encoding,<br/>matching, quality"]
+        FINGER["finger()<br/>minutiae and matching,<br/>SourceAFIS port"]
+        IO["io()<br/>image codecs,<br/>conversion, records"]
+        FACE["face()<br/>operations, alignment,<br/>matcher"]
+        CORE["core<br/>Image, MemoryStream, ZLib,<br/>CRC-32, SHA-256"]
+        ISO["iris.record.iso<br/>finger.record.iso<br/>ISO/IEC 19794-6, 19794-2;<br/>also used by the app directly"]
+        RES["ResourceIO<br/>model loading<br/>and cache"]
     end
-    subgraph platform["Platform code: expect / actual"]
-        direction LR
-        ANDR["<b>androidMain</b><br/>Bitmap, ByteArray, Context<br/>ML Kit face detection<br/>LiteRT 2.3 CompiledModel<br/>Ktor OkHttp"]
-        IOSN["<b>iosMain</b><br/>CGImageRef wrapper, NSData<br/>Vision framework<br/>TensorFlowLiteObjC 2.12<br/>Ktor Darwin"]
-        JVMN["<b>jvmMain</b><br/>BufferedImage, ByteArray<br/>BlazeFace face detector<br/>TensorFlow Lite 2.21 via JavaCPP<br/>Ktor OkHttp"]
+    subgraph platform["Platform code, expect / actual"]
+        ANDR["androidMain<br/>Bitmap, ByteArray, Context<br/>ML Kit face detection<br/>LiteRT 2.3 CompiledModel<br/>Ktor OkHttp"]
+        IOSN["iosMain<br/>CGImageRef wrapper, NSData<br/>Vision framework<br/>TensorFlowLiteObjC 2.12<br/>Ktor Darwin"]
+        JVMN["jvmMain<br/>BufferedImage, ByteArray<br/>BlazeFace face detector<br/>TensorFlow Lite 2.21 (JavaCPP)<br/>Ktor OkHttp"]
     end
     APP --> FACTORY --> OPS
     OPS --> IRIS & FINGER & IO & FACE
     IRIS & FINGER & IO --> CORE
     IO --> ISO
     FACE --> RES
-    FACE -.-> platform
-    RES -.-> platform
+    FACE & RES -.-> platform
 ```
 
 ### How platform code is split
@@ -227,12 +224,12 @@ the pieces listed below, declared with `expect` in common code (the build enable
 | `PlatformContext` | `typealias` to `android.content.Context` (required) | empty abstract class (optional) | empty abstract class (optional) |
 | `NativeImage` | `typealias` to `android.graphics.Bitmap` | class wrapping a `CGImageRef` (`NativeImage(cgImage)`) | `typealias` to `java.awt.image.BufferedImage` |
 | `DataBytes` | `ByteArray` | `NSData` | `ByteArray` |
-| `InputOutputImageConvertOperations` | `convert(Bitmap)`, `convertToBitmap(Image)` | `convert(CGImageRef)`, `convertToCGImage(Image)`, `nsDataToByteArray`, `byteArrayToNsData` | `convert(BufferedImage)`, `convertToBufferedImage(Image)` |
+| <code>Input<wbr>Output<wbr>Image<wbr>Convert<wbr>Operations</code> | `convert(Bitmap)`,<br>`convertToBitmap(Image)` | `convert(CGImageRef)`,<br>`convertToCGImage(Image)`,<br>`nsDataToByteArray`,<br>`byteArrayToNsData` | `convert(BufferedImage)`,<br>`convertToBufferedImage(Image)` |
 | Native image read/write | `BitmapFactory` / `Bitmap.compress` | ImageIO (`CGImageSource`) / raw pixel buffer | `javax.imageio.ImageIO` |
-| `createResourceIO` | assets, classpath, app files, HTTPS; cache in `Context.cacheDir` | app bundle, files, HTTPS; cache in `NSCachesDirectory` | classpath, files, HTTPS; cache in `${java.io.tmpdir}/.biometric-sdk/` |
+| `createResourceIO` | assets, classpath, app files, HTTPS;<br>cache in `Context.cacheDir` | app bundle, files, HTTPS;<br>cache in `NSCachesDirectory` | classpath, files, HTTPS;<br>cache in `${java.io.tmpdir}`<br>`/.biometric-sdk/` |
 | `FaceExtractorInternal` | ML Kit face detection | Vision `VNDetectFaceLandmarksRequest` | BlazeFace short-range model in TensorFlow Lite; decoding in common code (`BlazeFace`) |
-| `FaceEncoderInternal`, `FaceLivenessPhotoDetectionInternal` | TFLite `Interpreter` + TFLite Support image ops | `TFLInterpreter` (XNNPACK on) + Core Graphics | JavaCPP TFLite + Java2D |
-| `FaceLivenessPositionDetectionInternal` | ML Kit head Euler angles | Vision yaw and pitch | not implemented, returns 0 |
+| `FaceEncoderInternal`,<br><code>Face<wbr>Liveness<wbr>Photo<wbr>Detection<wbr>Internal</code> | LiteRT `CompiledModel` on CPU + `Bitmap` scaling | `TFLInterpreter` (XNNPACK on) + Core Graphics | JavaCPP TFLite + Java2D |
+| <code>Face<wbr>Liveness<wbr>Position<wbr>Detection<wbr>Internal</code> | ML Kit head Euler angles | Vision yaw and pitch | not implemented, returns 0 |
 
 The library logs through [Napier](https://github.com/AAkira/Napier).
 `BiometricSdkFactory` installs a `DebugAntilog` when it is first touched, and a short
@@ -301,11 +298,11 @@ GTK 2 on Linux; it is gone.
 Minimum runtime for JVM face operations (face detection, face encoding and photo liveness), read
 from the published native libraries of TensorFlow Lite 2.21.0-1.5.14 and JavaCPP 1.5.14:
 
-| Platform | Minimum | Why |
-|---|---|---|
-| Linux x86_64 and arm64 | glibc 2.34 and libstdc++ from GCC 12 or later (`GLIBCXX_3.4.30`, `CXXABI_1.3.9`): Ubuntu 22.04 and 24.04, Debian 12, Amazon Linux 2023 | symbol versions the libraries need. Not enough: Ubuntu 20.04, Debian 11, RHEL 8 and Amazon Linux 2 (older glibc), and RHEL 9 with its rebuilds (glibc 2.34, but libstdc++ from GCC 11) |
-| macOS arm64 (Apple Silicon) and x86_64 | macOS 15 | the libraries are linked with a deployment target of macOS 15.0 |
-| Windows x86_64 | checked on Windows Server 2022 and 2025 | the libraries bring the Visual C++ runtime they need, so nothing else is installed. On Windows 11 on ARM, run an x64 JDK: Windows emulates it and it loads these libraries (checked; face operations about 2 to 3 times slower). An arm64 JDK finds no TensorFlow Lite natives |
+| Platform | Minimum | Works | Does not work |
+|---|---|---|---|
+| Linux x86_64, arm64 | glibc 2.34 and libstdc++ of GCC 12 (`GLIBCXX_3.4.30`, `CXXABI_1.3.9`) | Ubuntu 22.04 and 24.04, Debian 12, Amazon Linux 2023 | Ubuntu 20.04, Debian 11, RHEL 8, Amazon Linux 2 (older glibc); RHEL 9 and its rebuilds (glibc 2.34, but libstdc++ of GCC 11) |
+| macOS arm64, x86_64 | macOS 15 (deployment target of the libraries) | macOS 15 and later | older macOS |
+| Windows x86_64 | Windows Server 2022 is the oldest checked | Windows Server 2022 and 2025 (checked); the Visual C++ runtime comes with the libraries | Windows 11 on ARM with an arm64 JDK: no TensorFlow Lite natives. Use an x64 JDK there: it runs emulated, face operations about 2 to 3 times slower (checked) |
 
 Below these versions the face operations cannot load TensorFlow Lite; the rest of the SDK keeps
 working. Initialization logs `Face operations are unavailable` with the cause, for example
@@ -574,34 +571,32 @@ from several threads.
 ### Pipeline
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 300}}}%%
 flowchart LR
     subgraph seg["1-4. Segmentation"]
         direction TB
         IN["Eye image"] --> GRAY["Grayscale, BT.601 luma"]
-        GRAY --> SMALL["Working copy: area-average downscale,<br/>shorter side about workingSize = 240 px"]
-        SMALL --> REFL["Reflection mask: saturated pixels and compact bright spots,<br/>dilated, then inpainted from darker neighbours"]
-        REFL --> BLOBS["Pupil candidates: up to 8 dark blobs,<br/>centroid and equivalent radius"]
-        BLOBS --> PUPIL["Pupil circle: integro-differential operator,<br/>64 directions in 8 sectors, 0.375 sector quantile;<br/>coarse search, refinement, glint-ring check"]
-        PUPIL --> LIMBUS["Limbus circle in two stages:<br/>lateral sectors only, wide radial derivative,<br/>innermost strong edge, then centre and radius refined"]
-        LIMBUS --> LIDFIT["Upper and lower eyelids if detectEyelids:<br/>3 vertical bands, parabola or line"]
+        GRAY --> SMALL["Working copy:<br/>area-average downscale,<br/>shorter side about 240 px"]
+        SMALL --> REFL["Reflection mask:<br/>saturated pixels and<br/>compact bright spots,<br/>dilated and inpainted"]
+        REFL --> BLOBS["Pupil candidates:<br/>up to 8 dark blobs"]
+        BLOBS --> PUPIL["Pupil circle:<br/>integro-differential operator,<br/>64 directions in 8 sectors,<br/>glint-ring check"]
+        PUPIL --> LIMBUS["Limbus circle:<br/>lateral sectors only,<br/>innermost strong edge,<br/>then refined"]
+        LIMBUS --> LIDFIT["Eyelids, if detectEyelids:<br/>3 vertical bands,<br/>parabola or line"]
     end
     subgraph norm["5. Normalization"]
         direction TB
-        UNWRAP["Rubber-sheet unwrap at full resolution,<br/>256 x 64 texture"]
-        UNWRAP --> MASK["Mask: outside image, reflections, eyelids,<br/>intensity outliers beyond 3 robust sigma"]
-        MASK --> QUALITY["Quality assessment,<br/>ISO/IEC 29794-6 components"]
-        MASK --> ENOUGH{"Usable texture<br/>at least 20%?"}
-        ENOUGH -->|"no"| FAIL["null: failure to enroll"]
-        ENOUGH -->|"yes"| BANDS["16 radial bands, mean removed"]
+        UNWRAP["Rubber-sheet unwrap<br/>at full resolution,<br/>256 x 64 texture"]
+        UNWRAP --> MASK["Mask: outside image,<br/>reflections, eyelids,<br/>outliers beyond 3 sigma;<br/>also used for quality"]
+        MASK --> ENOUGH{"Usable<br/>texture<br/>≥ 20%?"}
+        ENOUGH -->|"no"| FAIL["null:<br/>failure to enroll"]
+        ENOUGH -->|"yes"| BANDS["16 radial bands,<br/>mean removed"]
     end
     subgraph enc["6-8. Encoding and matching"]
         direction TB
-        GABOR["1D log-Gabor filter per band via FFT,<br/>wavelength 18 px, sigmaOnF 0.5"]
-        GABOR --> BITS["2 phase bits at 128 angular positions,<br/>validity mask, 15% weakest responses masked"]
-        BITS --> TEMPLATE["IR2 template: 4096-bit code<br/>+ 4096-bit mask = 1,032 bytes"]
-        TEMPLATE --> MATCH["Masked fractional Hamming distance,<br/>circular shifts of ±8 columns,<br/>normalized for compared bits"]
-        MATCH --> SCORE["score = 1 - HD,<br/>compared with threshold 0.67"]
+        GABOR["1D log-Gabor filter<br/>per band via FFT,<br/>wavelength 18 px"]
+        GABOR --> BITS["2 phase bits at<br/>128 angular positions,<br/>15% weakest masked"]
+        BITS --> TEMPLATE["IR2 template:<br/>4096-bit code + mask,<br/>1,032 bytes"]
+        TEMPLATE --> MATCH["Masked fractional<br/>Hamming distance,<br/>shifts of ±8 columns"]
+        MATCH --> SCORE["score = 1 - HD,<br/>threshold 0.67"]
     end
     seg --> norm --> enc
 ```
@@ -887,7 +882,6 @@ devices.
 Note that for faces `matchScore` is a distance, unlike the iris matcher's similarity.
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
     IMG["NativeImage"] --> DET["Platform face detector<br/>Android: ML Kit<br/>iOS: Vision<br/>JVM: BlazeFace in TFLite"]
     DET --> CROP["Face crop"]
@@ -904,11 +898,15 @@ flowchart TD
 
 | | Android | iOS | JVM |
 |---|---|---|---|
-| Detector | ML Kit face detection, fast mode, all landmarks | Vision `VNDetectFaceLandmarksRequest` | MediaPipe BlazeFace short-range model (`face_detection_short_range.tflite`, 128 x 128 input, letterboxed), score at least 0.5, weighted non-maximum suppression at IoU 0.3, as in MediaPipe; minimum face size `max(24, shortSide / 8)` |
+| Detector | ML Kit face detection, fast mode, all landmarks | Vision `VNDetectFaceLandmarksRequest` | MediaPipe BlazeFace short-range model, 128 x 128 letterboxed input (details below) |
 | Face chosen | Largest | First result | Largest |
 | Requirements | Box strictly inside the image, both eye landmarks found | Box origin inside the image, both eye landmarks found | None beyond a detection |
 | Crop | The detection box | The detection box | Square, 20% margin around the box, resampled to 192 x 192 |
 | Alignment | Rotated only if the eye line is tilted by more than 45 degrees | Rotated only if the eye line is tilted by more than 45 degrees | Eyes from the model's keypoints; crop rotated so the eye line is level when the tilt is at most 30 degrees |
+
+The JVM detector runs `face_detection_short_range.tflite`, keeps detections with a score of at least
+0.5, merges them with weighted non-maximum suppression at IoU 0.3, as MediaPipe does, and drops
+faces smaller than `max(24, shortSide / 8)` pixels.
 
 On Android the detector is called synchronously (`Tasks.await`), so face operations
 must run off the main thread. The JVM detector model (230 KB, Apache License 2.0, from

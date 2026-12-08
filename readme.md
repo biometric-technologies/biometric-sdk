@@ -109,7 +109,8 @@ val config = BiometricSdkFactory.configBuilder()
             FaceNetModelConfiguration(
                 path = "https://example.com/models/facenet.tflite",  // URL or local file
                 inputWidth = 160, inputHeight = 160, outputLength = 128,
-                modelChecksum = null, modelChecksumMethod = null, overrideCacheOnWrongChecksum = null,
+                modelChecksum = null, modelChecksumMethod = null,
+                overrideCacheOnWrongChecksum = null,
             )
         ),
         matcher = FaceMatchProperties(threshold = 1.0),
@@ -480,7 +481,8 @@ import net.iriscan.sdk.core.image.Image;
 import net.iriscan.sdk.iris.*;
 
 BiometricSdkConfig config = BiometricSdkFactory.INSTANCE.configBuilder()
-        .withIris(new IrisExtractProperties(), new IrisEncodeProperties(), new IrisMatchProperties())
+        .withIris(new IrisExtractProperties(), new IrisEncodeProperties(),
+                new IrisMatchProperties())
         .build();
 BiometricSdkFactory.INSTANCE.initialize(config);
 BiometricSdkOperations sdk = BiometricSdkFactory.INSTANCE.getInstance();
@@ -506,7 +508,8 @@ let config = builder.withFace(
     matcher: FaceMatchProperties(threshold: 1.0),
     liveness: FaceLivenessDetectionProperties(
         photo: LivenessModelPhotoConfiguration(
-            path: "bundle:liveness.tflite", inputWidth: 224, inputHeight: 224, threshold: 0.5),
+            path: "bundle:liveness.tflite", inputWidth: 224, inputHeight: 224,
+            threshold: 0.5),
         position: LivenessModelPositionConfiguration(threshold: 15.0))
 ).build()
 
@@ -712,7 +715,7 @@ around the eye. Its mean is removed and it is filtered in the frequency domain (
 FFT, so the texture width must be a power of two) with a one-sided 1D log-Gabor filter:
 
 ```
-G(f) = exp( -ln(f / f0)^2 / (2 * ln(sigmaOnF)^2) ),   f0 = 1 / wavelength,   G = 0 for f <= 0
+G(f) = exp( -ln(f / f0)^2 / (2 * ln(sigmaOnF)^2) ),  f0 = 1 / wavelength,  G = 0 for f <= 0
 ```
 
 With the defaults `wavelength = 18` texture pixels and `sigmaOnF = 0.5`. Because the
@@ -983,10 +986,12 @@ val finger = BiometricSdkFactory.getInstance()!!.finger()
 val enrolled = finger.encoder().extractAndEncode(scan) ?: error("No fingerprint found")
 val probe = finger.encoder().extractAndEncode(otherScan, dpi = 1000.0) ?: error("No fingerprint found")
 
-finger.matcher().score(enrolled, probe)         // 0 = no similarity; 40 = FMR 0.01%
-finger.matcher().matches(enrolled, probe)       // score >= threshold
-finger.matcher().identify(probe, gallery)       // FingerMatch(index, score), or null below the threshold
-finger.matcher().score(enrolled, otherVendorRecord) // ISO/IEC 19794-2:2005 or 2011 from other systems
+finger.matcher().score(enrolled, probe)            // 0 = no similarity; 40 = FMR 0.01%
+finger.matcher().matches(enrolled, probe)          // score >= threshold
+finger.matcher().identify(probe, gallery)          // FingerMatch(index, score), or null
+                                                   // below the threshold
+finger.matcher().score(enrolled, otherVendorRecord) // ISO/IEC 19794-2:2005 or 2011
+                                                    // from other systems
 ```
 
 | Interface | Methods |

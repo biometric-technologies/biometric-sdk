@@ -88,7 +88,7 @@ val sdk = BiometricSdkFactory.getInstance()!!
 val eye1 = sdk.io().readImage(bytesOfFirstPhoto)
 val eye2 = sdk.io().readImage(bytesOfSecondPhoto)
 
-val template1 = sdk.iris().encoder().extractAndEncode(eye1)   // ByteArray, a few kilobytes
+val template1 = sdk.iris().encoder().extractAndEncode(eye1) // ByteArray, a few kilobytes
 val template2 = sdk.iris().encoder().extractAndEncode(eye2)
 
 val samePerson = sdk.iris().matcher().matches(template1, template2)
@@ -120,9 +120,11 @@ val config = BiometricSdkFactory.configBuilder()
 BiometricSdkFactory.initialize(config)
 val sdk = BiometricSdkFactory.getInstance()!!
 
-val face1 = sdk.face().encoder().extractAndEncode(nativeImage1)   // Bitmap, UIImage or BufferedImage
+// nativeImage: Bitmap, UIImage or BufferedImage
+val face1 = sdk.face().encoder().extractAndEncode(nativeImage1)
 val face2 = sdk.face().encoder().extractAndEncode(nativeImage2)
-val samePerson = face1 != null && face2 != null && sdk.face().matcher().matches(face1, face2)
+val samePerson = face1 != null && face2 != null &&
+    sdk.face().matcher().matches(face1, face2)
 ```
 
 Models are downloaded once and cached on the device. Working example apps: [Android](https://github.com/biometric-technologies/biometric-sdk-android-example), [iOS](https://github.com/biometric-technologies/biometric-sdk-ios-example) and [React Native](https://github.com/biometric-technologies/biometric-sdk-react-native).
@@ -446,9 +448,9 @@ val config = BiometricSdkFactory.configBuilder()
         encoder = FaceEncodeProperties(
             FaceNetModelConfiguration(
                 path = "https://models.example.com/facenet.tflite", // your model
-                inputWidth = 160,                                   // must match the model
+                inputWidth = 160,   // must match the model
                 inputHeight = 160,
-                outputLength = 128,                                 // embedding length
+                outputLength = 128, // embedding length
                 modelChecksum = "<sha-256 of the file, lowercase hex>",
                 modelChecksumMethod = HashMethod.SHA256,
                 overrideCacheOnWrongChecksum = true,
@@ -504,7 +506,8 @@ let builder = BiometricSdkFactory.shared.configBuilder()
 let config = builder.withFace(
     extractor: FaceExtractProperties(),
     encoder: FaceEncodeProperties(tfModel: FaceNetModelConfiguration(
-        path: "bundle:facenet.tflite", inputWidth: 160, inputHeight: 160, outputLength: 128)),
+        path: "bundle:facenet.tflite", inputWidth: 160, inputHeight: 160,
+        outputLength: 128)),
     matcher: FaceMatchProperties(threshold: 1.0),
     liveness: FaceLivenessDetectionProperties(
         photo: LivenessModelPhotoConfiguration(
@@ -521,14 +524,16 @@ let image = NativeImage(cgImage: cgImage)
 
 let template = sdk.face().encoder().extractAndEncode(nativeImage: image)     // Data?
 let distance = sdk.face().matcher().matchScore(sample1: t1, sample2: t2)     // Double
-let live = sdk.face().livenessPhoto().extractAndValidate(nativeImage: image) // KotlinBoolean?
+// KotlinBoolean?
+let live = sdk.face().livenessPhoto().extractAndValidate(nativeImage: image)
 let position = sdk.face().livenessPosition().detectPosition(nativeImage: image)
 
 // Iris works on the SDK Image type
 let eye = sdk.io().convert(image: cgImage)
 let quality = sdk.iris().quality().assess(sample: eye)
 let score = sdk.iris().matcher().score(sample1: irisTemplate1, sample2: irisTemplate2)
-let best = sdk.iris().matcher().identify(sample: probe, samples: gallery)     // IrisMatch?
+// IrisMatch?
+let best = sdk.iris().matcher().identify(sample: probe, samples: gallery)
 ```
 
 Points specific to Swift:
@@ -894,10 +899,10 @@ flowchart TD
     CROP --> PRE1["Resize to model input<br/>per-image standardization"]
     PRE1 --> NET["TFLite FaceNet-type model"]
     NET --> EMB["float32 embedding<br/>big-endian bytes"]
-    EMB --> DIST["L2-normalized Euclidean distance<br/>match if distance is at most the threshold"]
+    EMB --> DIST["L2-normalized<br/>Euclidean distance;<br/>match if at most<br/>the threshold"]
     CROP --> PRE2["Resize to model input<br/>scale to -1..1, planar CHW"]
     PRE2 --> LIVE["TFLite liveness model"]
-    LIVE --> MAP["Mean of 14 x 14 output map<br/>live if the mean exceeds the threshold"]
+    LIVE --> MAP["Mean of 14 x 14 output map;<br/>live if the mean exceeds<br/>the threshold"]
 ```
 
 ### Face extraction per platform
@@ -981,10 +986,11 @@ BiometricSdkFactory.initialize(
 )
 val finger = BiometricSdkFactory.getInstance()!!.finger()
 
-// An ISO/IEC 19794-2:2005 record as DataBytes (ByteArray on Android and the JVM, NSData on iOS),
-// or null if no minutiae were found
+// An ISO/IEC 19794-2:2005 record as DataBytes (ByteArray on Android and the JVM,
+// NSData on iOS), or null if no minutiae were found
 val enrolled = finger.encoder().extractAndEncode(scan) ?: error("No fingerprint found")
-val probe = finger.encoder().extractAndEncode(otherScan, dpi = 1000.0) ?: error("No fingerprint found")
+val probe = finger.encoder().extractAndEncode(otherScan, dpi = 1000.0)
+    ?: error("No fingerprint found")
 
 finger.matcher().score(enrolled, probe)            // 0 = no similarity; 40 = FMR 0.01%
 finger.matcher().matches(enrolled, probe)          // score >= threshold

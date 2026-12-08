@@ -64,8 +64,8 @@ implementation("net.iriscan:biometric-sdk-jvm:0.7.0")
 ```ruby
 # iOS, Podfile
 pod 'BiometricSdk',
-    :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git',
-    :tag => '0.7.0'
+  :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git',
+  :tag => '0.7.0'
 ```
 
 Configure once, then compare two eye images:
@@ -351,8 +351,8 @@ platform :ios, '13.0'
 
 target 'YourApp' do
   pod 'BiometricSdk',
-      :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git',
-      :tag => '0.7.0'
+    :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git',
+    :tag => '0.7.0'
 end
 ```
 

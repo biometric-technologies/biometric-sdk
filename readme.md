@@ -185,24 +185,24 @@ The project is a single Gradle module with the source sets `commonMain`,
 | `exception` | `SdkException`, `SdkInitializationException`, `SdkNotInitializedException`; `io.exception` holds `IOException` and `UnknownFormatException` |
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 260}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 220}}}%%
 flowchart TD
     APP["Application"]
     subgraph common["commonMain: shared Kotlin"]
-        FACTORY["BiometricSdkFactory<br/>configBuilder / initialize / getInstance"]
+        FACTORY["BiometricSdkFactory<br/>configBuilder / initialize /<br/>getInstance"]
         OPS["BiometricSdkOperations"]
-        IRIS["iris()<br/>segmentation, encoding,<br/>matching, quality"]
-        FINGER["finger()<br/>minutiae and matching,<br/>SourceAFIS port"]
-        IO["io()<br/>image codecs,<br/>conversion, records"]
-        FACE["face()<br/>operations, alignment,<br/>matcher"]
-        CORE["core<br/>Image, MemoryStream, ZLib,<br/>CRC-32, SHA-256"]
-        ISO["iris.record.iso<br/>finger.record.iso<br/>ISO/IEC 19794-6, 19794-2;<br/>also used by the app directly"]
+        IRIS["iris()<br/>segmentation,<br/>encoding, matching,<br/>quality"]
+        FINGER["finger()<br/>minutiae and<br/>matching,<br/>SourceAFIS port"]
+        IO["io()<br/>image codecs,<br/>conversion,<br/>records"]
+        FACE["face()<br/>operations,<br/>alignment,<br/>matcher"]
+        CORE["core<br/>Image, MemoryStream,<br/>ZLib, CRC-32,<br/>SHA-256"]
+        ISO["iris.record.iso,<br/>finger.record.iso<br/>ISO/IEC 19794-6<br/>and 19794-2;<br/>also used by the app"]
         RES["ResourceIO<br/>model loading<br/>and cache"]
     end
     subgraph platform["Platform code, expect / actual"]
-        ANDR["androidMain<br/>Bitmap, ByteArray, Context<br/>ML Kit face detection<br/>LiteRT 2.3 CompiledModel<br/>Ktor OkHttp"]
-        IOSN["iosMain<br/>CGImageRef wrapper, NSData<br/>Vision framework<br/>TensorFlowLiteObjC 2.12<br/>Ktor Darwin"]
-        JVMN["jvmMain<br/>BufferedImage, ByteArray<br/>BlazeFace face detector<br/>TensorFlow Lite 2.21 (JavaCPP)<br/>Ktor OkHttp"]
+        ANDR["androidMain<br/>Bitmap, ByteArray,<br/>Context<br/>ML Kit face detection<br/>LiteRT 2.3<br/>CompiledModel<br/>Ktor OkHttp"]
+        IOSN["iosMain<br/>CGImageRef wrapper,<br/>NSData<br/>Vision framework<br/>TensorFlowLiteObjC<br/>2.12<br/>Ktor Darwin"]
+        JVMN["jvmMain<br/>BufferedImage,<br/>ByteArray<br/>BlazeFace face detector<br/>TensorFlow Lite 2.21<br/>via JavaCPP<br/>Ktor OkHttp"]
     end
     APP --> FACTORY --> OPS
     OPS --> IRIS & FINGER & IO & FACE
@@ -572,7 +572,7 @@ from several threads.
 ### Pipeline
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 260}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 220}}}%%
 flowchart LR
     subgraph seg["1-4. Segmentation"]
         direction TB
@@ -884,7 +884,7 @@ devices.
 Note that for faces `matchScore` is a distance, unlike the iris matcher's similarity.
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 260}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 220}}}%%
 flowchart TD
     IMG["NativeImage"] --> DET["Platform face detector<br/>Android: ML Kit<br/>iOS: Vision<br/>JVM: BlazeFace in TFLite"]
     DET --> CROP["Face crop"]

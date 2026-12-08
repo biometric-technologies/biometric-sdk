@@ -6,12 +6,12 @@ An open-source library that recognizes people by their iris, face or fingerprint
 
 Iriscan uses the same code in its own products, and the face match of this SDK is the one that runs inside [Inji Wallet](https://docs.iriscan.com/mosip), the reference wallet of MOSIP, the open-source national ID platform.
 
-![Workflow name](https://github.com/biometric-technologies/biometric-sdk/actions/workflows/release.yml/badge.svg)
-[![Maven Central](https://img.shields.io/maven-central/v/net.iriscan/biometric-sdk.svg?label=Maven%20Central)](https://search.maven.org/search?q=g:%22net.iriscan%22%20AND%20a:%22biometric-sdk%22)
-[![Maven Central](https://img.shields.io/maven-central/v/net.iriscan/biometric-sdk-jvm.svg?label=Maven%20Central%20JVM)](https://search.maven.org/search?q=g:%22net.iriscan%22%20AND%20a:%22biometric-sdk-jvm%22)
-[![Maven Central](https://img.shields.io/maven-central/v/net.iriscan/biometric-sdk-android.svg?label=Maven%20Central%20Android)](https://search.maven.org/search?q=g:%22net.iriscan%22%20AND%20a:%22biometric-sdk-android%22)
-[![CocoaPods](https://img.shields.io/cocoapods/v/BiometricSdk)](https://cocoapods.org/pods/BiometricSdk)
-[![GitHub release](https://img.shields.io/github/v/release/biometric-technologies/biometric-sdk)](https://GitHub.com/biometric-technologies/biometric-sdk/releases/)
+[![Release](https://github.com/biometric-technologies/biometric-sdk/actions/workflows/release.yml/badge.svg?branch=master)](https://github.com/biometric-technologies/biometric-sdk/actions/workflows/release.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/net.iriscan/biometric-sdk?label=Maven%20Central)](https://central.sonatype.com/artifact/net.iriscan/biometric-sdk)
+[![Maven Central JVM](https://img.shields.io/maven-central/v/net.iriscan/biometric-sdk-jvm?label=Maven%20Central%20JVM)](https://central.sonatype.com/artifact/net.iriscan/biometric-sdk-jvm)
+[![Maven Central Android](https://img.shields.io/maven-central/v/net.iriscan/biometric-sdk-android?label=Maven%20Central%20Android)](https://central.sonatype.com/artifact/net.iriscan/biometric-sdk-android)
+[![CocoaPods](https://img.shields.io/github/v/tag/biometric-technologies/biometric-sdk-cocoapods-release?label=pod)](https://github.com/biometric-technologies/biometric-sdk-cocoapods-release)
+[![GitHub release](https://img.shields.io/github/v/release/biometric-technologies/biometric-sdk?label=release)](https://github.com/biometric-technologies/biometric-sdk/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE.md)
 
 ## Contents

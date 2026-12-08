@@ -185,6 +185,7 @@ The project is a single Gradle module with the source sets `commonMain`,
 | `exception` | `SdkException`, `SdkInitializationException`, `SdkNotInitializedException`; `io.exception` holds `IOException` and `UnknownFormatException` |
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 260}}}%%
 flowchart TD
     APP["Application"]
     subgraph common["commonMain: shared Kotlin"]
@@ -219,17 +220,17 @@ checksums, zlib and the ISO record serializers. The platform source sets only pr
 the pieces listed below, declared with `expect` in common code (the build enables
 `-Xexpect-actual-classes`).
 
-| `expect` declaration | Android | iOS | JVM |
-|---|---|---|---|
-| `PlatformContext` | `typealias` to `android.content.Context` (required) | empty abstract class (optional) | empty abstract class (optional) |
-| `NativeImage` | `typealias` to `android.graphics.Bitmap` | class wrapping a `CGImageRef` (`NativeImage(cgImage)`) | `typealias` to `java.awt.image.BufferedImage` |
-| `DataBytes` | `ByteArray` | `NSData` | `ByteArray` |
-| <code>Input<wbr>Output<wbr>Image<wbr>Convert<wbr>Operations</code> | `convert(Bitmap)`,<br>`convertToBitmap(Image)` | `convert(CGImageRef)`,<br>`convertToCGImage(Image)`,<br>`nsDataToByteArray`,<br>`byteArrayToNsData` | `convert(BufferedImage)`,<br>`convertToBufferedImage(Image)` |
-| Native image read/write | `BitmapFactory` / `Bitmap.compress` | ImageIO (`CGImageSource`) / raw pixel buffer | `javax.imageio.ImageIO` |
-| `createResourceIO` | assets, classpath, app files, HTTPS;<br>cache in `Context.cacheDir` | app bundle, files, HTTPS;<br>cache in `NSCachesDirectory` | classpath, files, HTTPS;<br>cache in `${java.io.tmpdir}`<br>`/.biometric-sdk/` |
-| `FaceExtractorInternal` | ML Kit face detection | Vision `VNDetectFaceLandmarksRequest` | BlazeFace short-range model in TensorFlow Lite; decoding in common code (`BlazeFace`) |
-| `FaceEncoderInternal`,<br><code>Face<wbr>Liveness<wbr>Photo<wbr>Detection<wbr>Internal</code> | LiteRT `CompiledModel` on CPU + `Bitmap` scaling | `TFLInterpreter` (XNNPACK on) + Core Graphics | JavaCPP TFLite + Java2D |
-| <code>Face<wbr>Liveness<wbr>Position<wbr>Detection<wbr>Internal</code> | ML Kit head Euler angles | Vision yaw and pitch | not implemented, returns 0 |
+| `expect` declaration | Implementation per platform |
+|---|---|
+| `PlatformContext` | **Android:** `typealias` to `android.content.Context` (required)<br>**iOS:** empty abstract class (optional)<br>**JVM:** empty abstract class (optional) |
+| `NativeImage` | **Android:** `typealias` to `android.graphics.Bitmap`<br>**iOS:** class wrapping a `CGImageRef` (`NativeImage(cgImage)`)<br>**JVM:** `typealias` to `java.awt.image.BufferedImage` |
+| `DataBytes` | **Android:** `ByteArray`<br>**iOS:** `NSData`<br>**JVM:** `ByteArray` |
+| `InputOutputImageConvertOperations` | **Android:** `convert(Bitmap)`, `convertToBitmap(Image)`<br>**iOS:** `convert(CGImageRef)`, `convertToCGImage(Image)`, `nsDataToByteArray`, `byteArrayToNsData`<br>**JVM:** `convert(BufferedImage)`, `convertToBufferedImage(Image)` |
+| Native image read/write | **Android:** `BitmapFactory` / `Bitmap.compress`<br>**iOS:** ImageIO (`CGImageSource`) / raw pixel buffer<br>**JVM:** `javax.imageio.ImageIO` |
+| `createResourceIO` | **Android:** assets, classpath, app files, HTTPS; cache in `Context.cacheDir`<br>**iOS:** app bundle, files, HTTPS; cache in `NSCachesDirectory`<br>**JVM:** classpath, files, HTTPS; cache in `${java.io.tmpdir}/.biometric-sdk/` |
+| `FaceExtractorInternal` | **Android:** ML Kit face detection<br>**iOS:** Vision `VNDetectFaceLandmarksRequest`<br>**JVM:** BlazeFace short-range model in TensorFlow Lite; decoding in common code (`BlazeFace`) |
+| `FaceEncoderInternal`,<br>`FaceLivenessPhotoDetectionInternal` | **Android:** LiteRT `CompiledModel` on CPU + `Bitmap` scaling<br>**iOS:** `TFLInterpreter` (XNNPACK on) + Core Graphics<br>**JVM:** JavaCPP TFLite + Java2D |
+| `FaceLivenessPositionDetectionInternal` | **Android:** ML Kit head Euler angles<br>**iOS:** Vision yaw and pitch<br>**JVM:** not implemented, returns 0 |
 
 The library logs through [Napier](https://github.com/AAkira/Napier).
 `BiometricSdkFactory` installs a `DebugAntilog` when it is first touched, and a short
@@ -571,6 +572,7 @@ from several threads.
 ### Pipeline
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 260}}}%%
 flowchart LR
     subgraph seg["1-4. Segmentation"]
         direction TB
@@ -882,6 +884,7 @@ devices.
 Note that for faces `matchScore` is a distance, unlike the iris matcher's similarity.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 260}}}%%
 flowchart TD
     IMG["NativeImage"] --> DET["Platform face detector<br/>Android: ML Kit<br/>iOS: Vision<br/>JVM: BlazeFace in TFLite"]
     DET --> CROP["Face crop"]

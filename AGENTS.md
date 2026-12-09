@@ -68,11 +68,11 @@ Keep platform-specific inference implementations behind the SDK's common interfa
 
 ## Branches and pull requests
 
-- Work branches start from `iris-v2` and go back into it; releases go from `release/x.y.z` into `master`.
+- Work branches start from `dev` and go back into it, one branch per feature or fix. A release goes from `dev` into `master`, through `release/x.y.z` when it needs release-only fixes.
 - One change per pull request. The title says what now behaves differently ("X does Y instead of Z"), not which file changed.
 - Request `sgornostal` as reviewer on every pull request.
 - Merging: a pull request may be merged by its author or by an agent when all of these hold:
-  - its base is an `iris-*` branch (never `master`: a merge there publishes a release, and that stays with a person);
+  - its base is `dev` or another work branch (never `master`: a merge there publishes a release, and that stays with a person);
   - `sgornostal`'s latest review is an approval of the current head commit, or the only commits after the approved one merge the base branch in, conflicts resolved without other changes;
   - the checks (`build`, `jvm-android`) are green on the current head;
   - it is not a draft (mark an approved draft ready first) and it does not wait on an unmerged pull request it depends on.

@@ -33,7 +33,7 @@ libraries/tools/kotlin-test-js-runner/lib/
 local.properties
 buildSrcTmp/
 distTmp/
-outtmp/
+outTmp/
 /test.output
 /kotlin-native/dist
 kotlin-ide/

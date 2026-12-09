@@ -39,3 +39,5 @@ outTmp/
 kotlin-ide/
 
 sign/
+# Kotlin compiler daemon state and error logs
+.kotlin/

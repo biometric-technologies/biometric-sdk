@@ -64,11 +64,12 @@ class BlazeFaceTest {
         // two neighbouring anchors of the 16 x 16 grid at the same cell, boxes 10 px apart
         put(reg, 200, dx = 0f, dy = 0f, w = 40f, h = 40f)
         put(reg, 201, dx = 10f, dy = 0f, w = 40f, h = 40f)
-        scores[200] = logit(0.9); scores[201] = logit(0.6)
+        scores[200] = logit(0.9); scores[201] = logit(0.75)
         val faces = BlazeFace.decode(reg, scores, BlazeFace.letterbox(128, 128))
         assertEquals(1, faces.size)
         val cx = BlazeFace.anchors[400] * 128.0
-        near(cx + 10 * 0.6 / 1.5 - 20, faces[0].left)
+        val total = 0.9 + 0.75
+        near(cx + 10 * 0.75 / total - 20, faces[0].left)
         near(0.9, faces[0].score.toDouble())
     }
 
@@ -78,10 +79,22 @@ class BlazeFaceTest {
         put(reg, 0, 0f, 0f, 12f, 12f)
         put(reg, n - 1, 0f, 0f, 12f, 12f)
         put(reg, 300, 0f, 0f, 12f, 12f)
-        scores[0] = logit(0.8); scores[n - 1] = logit(0.95); scores[300] = logit(0.4)
+        scores[0] = logit(0.8); scores[n - 1] = logit(0.95); scores[300] = logit(0.6)
         val faces = BlazeFace.decode(reg, scores, BlazeFace.letterbox(128, 128))
         assertEquals(2, faces.size)
         assertTrue(faces[0].score > faces[1].score, "strongest first")
+    }
+
+    @Test
+    fun detectionThresholdDropsScore06AndKeeps075() {
+        val (reg, scores) = empty()
+        put(reg, 10, 0f, 0f, 12f, 12f)
+        put(reg, 20, 0f, 0f, 12f, 12f)
+        scores[10] = logit(0.6)
+        scores[20] = logit(0.75)
+        val faces = BlazeFace.decode(reg, scores, BlazeFace.letterbox(128, 128))
+        assertEquals(1, faces.size)
+        near(0.75, faces[0].score.toDouble())
     }
 
     @Test

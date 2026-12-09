@@ -61,7 +61,7 @@ publishing {
                 developer {
                     id.set("sgornostal")
                     name.set("Slava Gornostal")
-                    email.set("slava@iriscan.net")
+                    email.set("info@iriscan.com")
                 }
             }
             scm {
@@ -82,4 +82,11 @@ tasks.withType<Sign>().configureEach {
     onlyIf {
         ext["sign"] as Boolean
     }
+}
+
+// Every publication carries the same javadoc JAR, so every Sign task writes the same
+// javadoc.jar.asc. Gradle 8 refuses to run a publish task that reads that file before all
+// Sign tasks have run: make every publish task wait for all of them.
+tasks.withType<AbstractPublishToMaven>().configureEach {
+    dependsOn(tasks.withType<Sign>())
 }

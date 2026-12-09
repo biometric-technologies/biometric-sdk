@@ -1,14 +1,21 @@
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+import kotlinx.kover.gradle.plugin.dsl.GroupingEntityType
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    kotlin("multiplatform") version "1.8.20"
-    kotlin("native.cocoapods") version "1.8.20"
-    id("io.github.gradle-nexus.publish-plugin") version "1.3.0"
+    kotlin("multiplatform") version "2.3.0"
+    kotlin("native.cocoapods") version "2.3.0"
+    id("io.github.gradle-nexus.publish-plugin") version "2.0.0"
     id("maven-publish")
     id("com.android.library")
     id("convention.publication")
+    // test coverage of the JVM and Android unit tests (commonTest runs as part of them)
+    id("org.jetbrains.kotlinx.kover") version "0.9.1"
 }
 
 group = "net.iriscan"
-version = "0.5.0"
+version = "0.7.0"
 
 repositories {
     google()
@@ -17,9 +24,11 @@ repositories {
 
 nexusPublishing {
     repositories {
+        // Maven Central Portal, OSSRH-compatible staging API (legacy OSSRH was shut down in June 2025).
+        // OSSRH_USERNAME / OSSRH_PASSWORD must hold a Central Portal user token.
         sonatype {
-            nexusUrl.set(uri("https://s01.oss.sonatype.org/service/local/"))
-            snapshotRepositoryUrl.set(uri("https://s01.oss.sonatype.org/content/repositories/snapshots/"))
+            nexusUrl.set(uri("https://ossrh-staging-api.central.sonatype.com/service/local/"))
+            snapshotRepositoryUrl.set(uri("https://central.sonatype.com/repository/maven-snapshots/"))
             username.set(System.getenv("OSSRH_USERNAME") ?: "")
             password.set(System.getenv("OSSRH_PASSWORD") ?: "")
         }
@@ -27,19 +36,25 @@ nexusPublishing {
 }
 
 kotlin {
-    android {
+    androidTarget {
         publishLibraryVariants("debug", "release")
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
+        }
     }
     jvm {
-        compilations.all {
-            kotlinOptions.jvmTarget = "11"
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
         }
     }
 
-    ios()
     iosArm64()
     iosX64()
     iosSimulatorArm64()
+
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
 
     cocoapods {
         name = "BiometricSdk"
@@ -51,7 +66,7 @@ kotlin {
             "{ :git => 'https://github.com/biometric-technologies/biometric-sdk-cocoapods-release.git', :tag => '${project.version}' }"
         authors = "Slava Gornostal"
 
-        ios.deploymentTarget = "11.0"
+        ios.deploymentTarget = "13.0"
         framework {
             baseName = "BiometricSdk"
             isStatic = true
@@ -60,78 +75,104 @@ kotlin {
     }
 
     sourceSets {
-        val commonMain by getting {
+        // Opt-ins must be the same in a source set and the ones depending on it
+        all {
+            languageSettings.optIn("kotlin.ExperimentalUnsignedTypes")
+            languageSettings.optIn("kotlinx.cinterop.ExperimentalForeignApi")
+            languageSettings.optIn("kotlinx.cinterop.BetaInteropApi")
+        }
+        commonMain {
             dependencies {
-                implementation("org.jetbrains.kotlinx:kotlinx-io:0.1.16")
-                implementation("org.jetbrains.kotlinx:multik-core:0.2.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.4.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4")
-                implementation("com.soywiz.korlibs.korio:korio:2.4.11")
-                implementation("io.github.aakira:napier:2.6.1")
-                implementation("io.ktor:ktor-client-core:2.3.3")
+                implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+                implementation("io.github.aakira:napier:2.7.1")
+                implementation("io.ktor:ktor-client-core:3.2.3")
             }
         }
-        val jvmMain by getting {
+        commonTest {
             dependencies {
-                implementation("org.bytedeco:tensorflow-lite:2.10.0-1.5.8")
-                implementation("org.bytedeco:tensorflow-lite-platform:2.10.0-1.5.8")
-                implementation("org.bytedeco:opencv:4.6.0-1.5.8")
-                implementation("org.bytedeco:opencv-platform:4.6.0-1.5.8")
-                implementation("io.ktor:ktor-client-okhttp:2.3.3")
+                implementation(kotlin("test"))
             }
         }
-        val androidMain by getting {
+        jvmTest {
             dependencies {
-                implementation("org.tensorflow:tensorflow-lite:2.12.0")
-                implementation("org.tensorflow:tensorflow-lite-support:0.4.3")
-                implementation("com.google.mlkit:face-detection:16.1.5")
-                implementation("io.ktor:ktor-client-okhttp:2.3.3")
+                // Reference implementation for the fingerprint port; tests only.
+                implementation("com.machinezoo.sourceafis:sourceafis:3.18.1")
             }
         }
-        val iosArm64Main by getting
-        val iosX64Main by getting
-        val iosSimulatorArm64Main by getting
-
-        val iosMain by getting {
-            dependsOn(commonMain)
+        jvmMain {
             dependencies {
-                implementation("io.ktor:ktor-client-darwin:2.3.3")
+                // TensorFlow Lite on the JVM is JavaCPP's build (bytedeco). 2.10.0-1.5.8 had no natives
+                // for macOS arm64, so face detection, encoding and liveness failed on Apple Silicon;
+                // bytedeco builds them since 2.19.0-1.5.12.
+                val javacpp = "1.5.14"
+                val tensorflowLite = "2.21.0-$javacpp"
+                implementation("org.bytedeco:tensorflow-lite:$tensorflowLite")
+                // Natives only for the five desktop platforms bytedeco builds TensorFlow Lite for. The
+                // tensorflow-lite-platform artifact would also bring Android natives, which a JVM app
+                // never loads (Android uses org.tensorflow:tensorflow-lite), and since 1.5.13
+                // javacpp-platform, JavaCPP's natives for twelve platforms. JavaCPP's own natives are
+                // added for the same five platforms, as bytedeco now ships them with TensorFlow Lite.
+                for (platform in listOf("linux-x86_64", "linux-arm64", "macosx-x86_64", "macosx-arm64", "windows-x86_64")) {
+                    implementation("org.bytedeco:tensorflow-lite:$tensorflowLite:$platform")
+                    implementation("org.bytedeco:javacpp:$javacpp:$platform")
+                }
+                implementation("io.ktor:ktor-client-okhttp:3.2.3")
             }
-            iosArm64Main.dependsOn(this)
-            iosX64Main.dependsOn(this)
-            iosSimulatorArm64Main.dependsOn(this)
+        }
+        androidMain {
+            dependencies {
+                // LiteRT 2 (TensorFlow Lite under its new name) with the CompiledModel API, as AGENTS.md
+                // prescribes for Android. Its native libraries are linked for 16 KB memory pages, which
+                // Google Play requires of apps that target Android 15 or higher; those of TensorFlow Lite
+                // 2.12.0 were not. LiteRT 2 has no Support Library: the face inputs are built in
+                // face/impl/FaceTensors.kt with the same steps.
+                implementation("com.google.ai.edge.litert:litert:2.3.2")
+                // 16.1.5 ships 4 KB aligned native libraries; 16.1.7 is built for 16 KB pages.
+                implementation("com.google.mlkit:face-detection:16.1.7")
+                implementation("io.ktor:ktor-client-okhttp:3.2.3")
+            }
+        }
+        iosMain {
+            dependencies {
+                implementation("io.ktor:ktor-client-darwin:3.2.3")
+            }
         }
     }
 }
 
 android {
+    namespace = "net.iriscan.sdk"
     sourceSets["main"].manifest.srcFile("src/androidMain/AndroidManifest.xml")
-    compileSdk = 33
+    compileSdk = 35
 
     defaultConfig {
         minSdk = 24
-        targetSdk = 33
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
-    }
-    dependencies {
-    }
-}
-dependencies {
-    implementation("io.ktor:ktor-client-cio-jvm:2.3.3")
-    implementation("io.ktor:ktor-client-okhttp-jvm:2.3.3")
-}
-
-kotlin.targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget> {
-    binaries.all {
-        freeCompilerArgs += "-Xdisable-phases=EscapeAnalysis"
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
 }
 
 tasks.register("printVersion") {
     doLast {
         println("${project.version}")
+    }
+}
+
+// Coverage of the JVM and Android unit tests. `./gradlew koverLog` prints line coverage per
+// package; CI puts it into the job summary, and the HTML report is a CI artifact.
+kover {
+    reports {
+        total {
+            log {
+                onCheck.set(false)
+                groupBy.set(GroupingEntityType.PACKAGE)
+                coverageUnits.set(CoverageUnit.LINE)
+                aggregationForGroup.set(AggregationType.COVERED_PERCENTAGE)
+                format.set("<entity>: <value>%")
+            }
+        }
     }
 }

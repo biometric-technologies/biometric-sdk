@@ -44,8 +44,11 @@ internal object BlazeFace {
     const val VALUES_PER_ANCHOR = 16
     const val NUM_KEYPOINTS = 6
 
-    /** MediaPipe's min_score_thresh for this model. */
-    const val MIN_SCORE = 0.5f
+    /**
+     * MediaPipe's min_score_thresh for this model is 0.5, but the SDK uses 0.7 because it gives
+     * far fewer false detections on the JVM.
+     */
+    const val MIN_SCORE = 0.7f
 
     /** Overlap above which two detections are the same face (MediaPipe min_suppression_threshold). */
     const val NMS_MIN_IOU = 0.3

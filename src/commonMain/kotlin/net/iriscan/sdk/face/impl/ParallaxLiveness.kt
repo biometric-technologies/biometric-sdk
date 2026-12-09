@@ -224,11 +224,11 @@ internal object ParallaxLiveness {
                         val tau = s / (1.0 + c)
                         val thresh = matrix[p][q]
                         matrix[p][q] = 0.0
+                        matrix[q][p] = 0.0
                         val app = matrix[p][p]
                         val aqq = matrix[q][q]
                         matrix[p][p] = app - t * thresh
                         matrix[q][q] = aqq + t * thresh
-                        val api = matrix[p][p] // placeholder
 
                         for (i in 0 until n) {
                             if (i != p && i != q) {

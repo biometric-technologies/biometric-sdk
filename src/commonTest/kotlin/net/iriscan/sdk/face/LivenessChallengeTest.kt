@@ -154,4 +154,13 @@ class LivenessChallengeTest {
         val state = challenge.onFrame(1, 500)
         assertEquals(LivenessChallenge.State.Passed, state)
     }
+
+    @Test
+    fun aTurnWhileWaitingStraightRestartsTheStraightCount() {
+        val challenge = LivenessChallenge(listOf(1), holdFrames = 2)
+        challenge.onFrame(0, 100)
+        challenge.onFrame(2, 200)
+        assertEquals(LivenessChallenge.State.WaitingStraight, challenge.onFrame(0, 300))
+        assertTrue(challenge.onFrame(0, 400) is LivenessChallenge.State.AskTurn)
+    }
 }

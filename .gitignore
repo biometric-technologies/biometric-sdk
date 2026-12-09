@@ -33,9 +33,11 @@ libraries/tools/kotlin-test-js-runner/lib/
 local.properties
 buildSrcTmp/
 distTmp/
-outTmp/
+outtmp/
 /test.output
 /kotlin-native/dist
 kotlin-ide/
 
 sign/
+# Kotlin compiler daemon state and error logs
+.kotlin/

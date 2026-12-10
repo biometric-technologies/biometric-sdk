@@ -7,7 +7,10 @@ import java.awt.image.BufferedImage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class HeadTurnLivenessJvmTest {
 
@@ -28,5 +31,24 @@ class HeadTurnLivenessJvmTest {
         val frame = BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB)
         assertEquals(HeadTurnLivenessState.IN_PROGRESS, check.onFrame(frame, 0))
         assertEquals(HeadTurnLivenessState.IN_PROGRESS, check.onFrame(frame, 33))
+        assertFalse(check.inLightPhase)
+    }
+
+    @Test
+    fun aCheckWithLightStartsWithIt() {
+        if (Loader.getPlatform() !in setOf("linux-x86_64", "linux-arm64", "macosx-x86_64", "macosx-arm64", "windows-x86_64")) return
+        val light = HeadTurnLightProperties(HeadTurnLightSource.SCREEN_COLOUR, threshold = 0.5)
+        val props = FaceLivenessDetectionProperties(
+            null, null, headTurn = HeadTurnLivenessProperties(null, parallaxThreshold = -7.9, light = light),
+        )
+        val check = FaceOperationsImpl(FaceConfig(null, null, null, props)).livenessHeadTurn().start()
+        assertTrue(check.inLightPhase)
+        // no face on a black frame: the sequence waits, shows nothing, and gives up after the step timeout
+        val frame = BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB)
+        assertEquals(HeadTurnLivenessState.IN_PROGRESS, check.onFrame(frame, 0))
+        assertNull(check.screenColour)
+        assertFalse(check.torchOn)
+        assertEquals(HeadTurnLivenessState.NO_FACE, check.onFrame(frame, 4001))
+        assertFalse(check.inLightPhase)
     }
 }

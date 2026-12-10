@@ -108,6 +108,15 @@ interface HeadTurnLivenessCheck {
     /** Whether the torch should be on now ([HeadTurnLightSource.TORCH]); false outside the sequence. */
     val torchOn: Boolean
 
+    /**
+     * The parallax scores of the left and right turns measured so far, in order; NaN when the face was lost on a
+     * turn. For setting and checking thresholds on your own captures; the decision is already in the state.
+     */
+    val parallaxScores: List<Double>
+
+    /** The light sequence's score once it has been measured; null before that and without a light sequence. */
+    val lightScore: Double?
+
     fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState
 }
 

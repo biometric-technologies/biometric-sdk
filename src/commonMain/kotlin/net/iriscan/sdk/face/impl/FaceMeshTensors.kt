@@ -53,6 +53,18 @@ internal object FaceMeshTensors {
     }
 
     /**
+     * The crop for a detection box and two eye centres in either order: the eye further left in the image is
+     * taken as the first one. That is what BlazeFace's keypoint 0 is on an upright face, in a mirrored selfie
+     * as well, so detectors that name the eyes differently (ML Kit, Vision) give MediaPipe's crop.
+     */
+    fun roiFromEyes(
+        left: Double, top: Double, width: Double, height: Double,
+        eyeAx: Double, eyeAy: Double, eyeBx: Double, eyeBy: Double,
+    ): FaceMeshRoi =
+        if (eyeAx <= eyeBx) roi(left, top, width, height, eyeAx, eyeAy, eyeBx, eyeBy)
+        else roi(left, top, width, height, eyeBx, eyeBy, eyeAx, eyeAy)
+
+    /**
      * The model input for [roi] of [image]: 192 x 192 x 3 floats, RGB in [0, 1], row by row. Crop pixel (u, v)
      * shows the image at origin + u * ax + v * ay, the axes of the rotated square scaled to image pixels,
      * sampled bilinearly with image pixel centres at whole coordinates; pixels outside the image count as black.

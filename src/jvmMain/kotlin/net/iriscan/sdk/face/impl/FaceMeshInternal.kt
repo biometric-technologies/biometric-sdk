@@ -1,17 +1,26 @@
 package net.iriscan.sdk.face.impl
 
 import net.iriscan.sdk.core.image.Image
+import net.iriscan.sdk.face.FaceMeshModelConfiguration
 import net.iriscan.sdk.tf.InterpreterImpl
 
 /**
- * MediaPipe's face mesh on the JVM: BlazeFace finds the largest face, and the face landmark model gives its 468
- * points in image pixels. The model (1.2 MB, Apache-2.0, see models/NOTICE.md) is bundled in the jar like the
- * detector, so nothing is downloaded. The head-turn liveness check uses these points.
+ * Face mesh on the JVM: BlazeFace finds the largest face, and the face landmark model gives its 468 points. The
+ * model (1.2 MB, Apache-2.0, see models/NOTICE.md) is bundled in the jar like the detector, so nothing is
+ * downloaded unless [config] names another file.
  */
-internal class FaceMeshInternal(private val extractor: FaceExtractorInternal = FaceExtractorInternal()) {
+internal actual class FaceMeshInternal actual constructor(config: FaceMeshModelConfiguration?) {
+    private val extractor = FaceExtractorInternal()
 
-    /** The mesh of the largest face, or null when there is no face or the model does not see one in the crop. */
-    fun landmarks(image: Image): FaceMeshPoints? {
+    private val model: InterpreterImpl = if (config == null) bundledModel else InterpreterImpl(
+        "face_landmark.tflite",
+        config.path,
+        config.modelChecksum,
+        config.modelChecksumMethod,
+        config.overrideCacheOnWrongChecksum,
+    )
+
+    actual fun landmarks(image: Image): FaceMeshPoints? {
         val face = extractor.detectFaces(image).maxByOrNull { it.width * it.height } ?: return null
         // keypoint 0 is the person's right eye, keypoint 1 the left eye
         val roi = FaceMeshTensors.roi(
@@ -21,24 +30,20 @@ internal class FaceMeshInternal(private val extractor: FaceExtractorInternal = F
         return landmarks(image, roi)
     }
 
-    /** The mesh in a given crop; in a video the crop can follow the previous frame's mesh instead of a detection. */
-    fun landmarks(image: Image, roi: FaceMeshRoi): FaceMeshPoints? {
+    actual fun landmarks(image: Image, roi: FaceMeshRoi): FaceMeshPoints? {
         val points = FloatArray(FaceMeshTensors.OUTPUT_SIZE)
         val faceLogit = FloatArray(1)
         // output 0 is the mesh [1, 1, 1, 1404], output 1 the face flag [1, 1, 1, 1]; InterpreterImpl checks the sizes
         model.invoke(mapOf(0 to FaceMeshTensors.input(image, roi)), mutableMapOf(0 to points, 1 to faceLogit))
-        if (FaceMeshTensors.faceProbability(faceLogit[0]) < MIN_FACE_PROBABILITY) return null
+        if (FaceMeshTensors.faceProbability(faceLogit[0]) < MIN_FACE_MESH_PROBABILITY) return null
         return FaceMeshTensors.decode(points, roi)
     }
 
     private companion object {
         const val MODEL_RESOURCE = "/models/face_landmark.tflite"
 
-        /** MediaPipe's face mesh graph drops a face below this probability (min_tracking_confidence 0.5). */
-        const val MIN_FACE_PROBABILITY = 0.5
-
-        /** One interpreter for all instances; InterpreterImpl runs one call at a time. */
-        val model: InterpreterImpl by lazy {
+        /** One interpreter for all instances that use the bundled model; InterpreterImpl runs one call at a time. */
+        val bundledModel: InterpreterImpl by lazy {
             val bytes = FaceMeshInternal::class.java.getResourceAsStream(MODEL_RESOURCE)
                 ?.use { it.readBytes() }
                 ?: throw IllegalStateException("Resource $MODEL_RESOURCE is missing")

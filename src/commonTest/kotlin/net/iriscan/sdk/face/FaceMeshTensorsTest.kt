@@ -44,6 +44,14 @@ class FaceMeshTensorsTest {
     }
 
     @Test
+    fun eyesInEitherOrderGiveTheSameCrop() {
+        val a = FaceMeshTensors.roiFromEyes(100.0, 50.0, 80.0, 100.0, 120.0, 80.0, 160.0, 84.0)
+        val b = FaceMeshTensors.roiFromEyes(100.0, 50.0, 80.0, 100.0, 160.0, 84.0, 120.0, 80.0)
+        assertEquals(a.rotation, b.rotation, 1e-12)
+        assertTrue(abs(a.rotation) < 0.2, "an upright face is not turned upside down: ${a.rotation}")
+    }
+
+    @Test
     fun straightCropCopiesThePixels() {
         val input = FaceMeshTensors.input(ramp, FaceMeshRoi(150.0, 150.0, 192.0, 0.0))
         assertEquals(192 * 192 * 3, input.size)

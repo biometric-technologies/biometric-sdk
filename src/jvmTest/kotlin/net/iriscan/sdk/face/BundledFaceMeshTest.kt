@@ -32,7 +32,7 @@ class BundledFaceMeshTest {
             println("BundledFaceMeshTest skipped: no TensorFlow Lite natives for ${Loader.getPlatform()}")
             return
         }
-        val mesh = FaceMeshInternal()
+        val mesh = FaceMeshInternal(null)
         val flat = Image(640, 480, ImageColorType.RGB, IntArray(640 * 480) { 0x808080 })
         // no face is detected
         assertNull(mesh.landmarks(flat))

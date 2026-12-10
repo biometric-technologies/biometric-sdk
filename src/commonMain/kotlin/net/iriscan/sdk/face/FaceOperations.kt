@@ -10,4 +10,5 @@ interface FaceOperations {
     fun matcher(): FaceMatcher
     fun livenessPhoto(): FaceLivenessPhotoDetection
     fun livenessPosition(): FaceLivenessPositionDetection
+    fun livenessHeadTurn(): HeadTurnLiveness
 }

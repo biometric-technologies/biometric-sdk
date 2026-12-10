@@ -88,6 +88,8 @@ internal class FaceOperationsImpl(val config: FaceConfig) : FaceOperations {
             }
         }
 
+    private val livenessHeadTurn: HeadTurnLiveness? = config.liveness?.headTurn?.let { HeadTurnLivenessImpl(it) }
+
     override fun extractor(): FaceExtractor =
         extractor ?: throw IllegalStateException("Please initialize SDK with face extractor")
 
@@ -102,4 +104,7 @@ internal class FaceOperationsImpl(val config: FaceConfig) : FaceOperations {
 
     override fun livenessPosition(): FaceLivenessPositionDetection =
         livenessPosition ?: throw IllegalStateException("Please initialize SDK with face position liveness")
+
+    override fun livenessHeadTurn(): HeadTurnLiveness =
+        livenessHeadTurn ?: throw IllegalStateException("Please initialize SDK with head-turn liveness")
 }

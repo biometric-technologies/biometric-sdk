@@ -71,7 +71,7 @@ class HeadTurnParallaxTest {
     fun rigidPointsAreTheEvaluationsSet() {
         val p = HeadTurnParallax.RIGID_POINTS
         assertEquals(252, p.size)
-        assertEquals(p.toList(), p.toSortedSet().toList())
+        assertEquals(p.toList(), p.toList().distinct().sorted())
         assertTrue(p.all { it in 0 until 468 })
         // eye corners and the nose tip: eyes move with blinks, the nose tip is the point that stands out most
         assertFalse(33 in p || 263 in p || 133 in p || 362 in p)

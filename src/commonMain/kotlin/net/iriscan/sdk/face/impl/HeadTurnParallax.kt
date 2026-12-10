@@ -1,11 +1,10 @@
 package net.iriscan.sdk.face.impl
 
+import net.iriscan.sdk.face.DenseFlow
 import net.iriscan.sdk.face.GreyImage
 import net.iriscan.sdk.face.Planarity
 import net.iriscan.sdk.face.PointTracker
 import kotlin.math.hypot
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * The head-turn liveness measurement for one turn: is what turned in front of the camera a head, or a flat
@@ -17,20 +16,22 @@ import kotlin.math.min
  *
  *  - the mesh measure: [Planarity.bentResidual] between the two meshes. The mesh model fits a 3D face to
  *    whatever it sees, so it is easy to fool with a bent print; the bend is removed first.
- *  - the pixel measure: the same points followed through the frames by their pixels ([follow]), and
- *    [Planarity.residual] of where they went. A photo on a screen fools pixels less than the mesh.
+ *  - the pixel measure: the same points followed through the frames by their pixels ([follow], by default
+ *    [DenseFlow]), and [Planarity.residual] of where they went. A photo on a screen fools pixels less than the
+ *    mesh.
  *
  * The score is [Planarity.combinedScore] of the two; higher is more like a head. This is the score `combo_mq`
  * of the semi-synthetic evaluation in biometric-lab (liveness/eval/semisynthetic.py), where it was chosen on
- * a development set and then checked once on held-out videos. The operating threshold depends on the point
- * follower, so it is a parameter until it is measured with the follower the SDK ships.
+ * a development set and then checked on held-out videos, with OpenCV's DIS flow; [DenseFlow] gives the same
+ * flow. Point by point tracking ([PointTracker]) does clearly worse there: it sees the bend of a bent print. The
+ * threshold stays a parameter until it is fixed from several draws of the evaluation.
  */
 internal class HeadTurnParallax(
     /** Scores at or above this pass. */
     val threshold: Double,
-    /** Follows points through the frames by their pixels; by default [PointTracker] sized to the face. */
+    /** Follows points through the frames by their pixels; by default [DenseFlow] with OpenCV's medium preset. */
     val follow: (frames: List<GreyImage>, x: DoubleArray, y: DoubleArray, eyeDistance: Double) -> PointTracker.Result =
-        ::trackSizedToFace,
+        { frames, x, y, _ -> DenseFlow().follow(frames, x, y) },
     /** Fewer followed points than this give no score. */
     val minPoints: Int = 40,
 ) {
@@ -75,16 +76,6 @@ internal class HeadTurnParallax(
         fun eyeDistance(mesh: FaceMeshPoints): Double = hypot(
             mesh.x[LEFT_EYE_OUTER] - mesh.x[RIGHT_EYE_OUTER], mesh.y[LEFT_EYE_OUTER] - mesh.y[RIGHT_EYE_OUTER],
         )
-
-        /**
-         * The evaluation's pyramidal LK: window a quarter of the eye distance (11..31 pixels, odd), points that do
-         * not come back within 2 % of the eye distance (at least half a pixel) are dropped.
-         */
-        fun trackSizedToFace(frames: List<GreyImage>, x: DoubleArray, y: DoubleArray, eyeDistance: Double) =
-            PointTracker(
-                windowSize = min(31.0, max(11.0, eyeDistance / 4)).toInt() or 1,
-                maxForwardBackwardError = max(0.5, 0.02 * eyeDistance),
-            ).track(frames, x, y)
 
         /**
          * Mesh points that do not move with speech or expression: canonical height above the base of the nose

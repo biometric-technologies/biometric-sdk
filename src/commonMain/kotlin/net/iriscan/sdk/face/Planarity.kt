@@ -220,8 +220,80 @@ object Planarity {
         return ln(meshResidual) + ln(flowResidual)
     }
 
+    /**
+     * Like [residual], but first removes a smooth warp from what the homography leaves: the residual of each
+     * point is fitted by least squares with 1, x, y, x², y² and xy of the point's position (centred, in units of
+     * [scale]), and the RMS of what remains is returned, divided by [scale].
+     *
+     * A print bent around an axis is a cylinder, not a plane: the homography leaves a residual that changes
+     * slowly across the photo and could pass for depth. The smooth warp takes that away, while the local shape
+     * of a face (the nose standing out from the cheeks) stays. The liveness score uses this on the face mesh
+     * points; on points followed by their pixels the plain [residual] is kept, because a photo on a screen shows
+     * up there as a surface too.
+     *
+     * Null when [homography] is null, scale <= 0, or there are fewer than 7 points.
+     */
+    fun bentResidual(ax: DoubleArray, ay: DoubleArray, bx: DoubleArray, by: DoubleArray, scale: Double): Double? {
+        if (scale <= 0.0) return null
+        val n = ax.size
+        if (n < 7) return null
+        val h = homography(ax, ay, bx, by) ?: return null
+        val rx = DoubleArray(n)
+        val ry = DoubleArray(n)
+        var cx = 0.0
+        var cy = 0.0
+        for (i in 0 until n) {
+            val w = h[6] * ax[i] + h[7] * ay[i] + h[8]
+            if (abs(w) < 1e-12) return null
+            rx[i] = bx[i] - (h[0] * ax[i] + h[1] * ay[i] + h[2]) / w
+            ry[i] = by[i] - (h[3] * ax[i] + h[4] * ay[i] + h[5]) / w
+            cx += ax[i]
+            cy += ay[i]
+        }
+        cx /= n
+        cy /= n
+        val terms = 6
+        val ata = Array(terms) { DoubleArray(terms) }
+        val atx = DoubleArray(terms)
+        val aty = DoubleArray(terms)
+        val row = DoubleArray(terms)
+        for (i in 0 until n) {
+            smoothTerms((ax[i] - cx) / scale, (ay[i] - cy) / scale, row)
+            for (r in 0 until terms) {
+                atx[r] += row[r] * rx[i]
+                aty[r] += row[r] * ry[i]
+                for (c in 0 until terms) ata[r][c] += row[r] * row[c]
+            }
+        }
+        val kx = solveLinearSystem(ata, atx) ?: return null
+        val ky = solveLinearSystem(ata, aty) ?: return null
+        var sum = 0.0
+        for (i in 0 until n) {
+            smoothTerms((ax[i] - cx) / scale, (ay[i] - cy) / scale, row)
+            var fx = 0.0
+            var fy = 0.0
+            for (r in 0 until terms) {
+                fx += kx[r] * row[r]
+                fy += ky[r] * row[r]
+            }
+            val dx = rx[i] - fx
+            val dy = ry[i] - fy
+            sum += dx * dx + dy * dy
+        }
+        return sqrt(sum / n) / scale
+    }
+
+    private fun smoothTerms(x: Double, y: Double, out: DoubleArray) {
+        out[0] = 1.0
+        out[1] = x
+        out[2] = y
+        out[3] = x * x
+        out[4] = y * y
+        out[5] = x * y
+    }
+
     private fun solveLinearSystem(A: Array<DoubleArray>, b: DoubleArray): DoubleArray? {
-        val n = 8
+        val n = b.size
         // Augmented matrix
         val M = Array(n) { r -> DoubleArray(n + 1) }
         for (r in 0 until n) {

@@ -1,5 +1,6 @@
 package net.iriscan.sdk.face
 
+import net.iriscan.sdk.face.impl.DenseFlowFollower
 import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.sin
@@ -66,6 +67,23 @@ class DenseFlowTest {
             assertTrue(r.alive[i])
             assertEquals(xs[i] + 4.5, r.x[i], 0.2)
             assertEquals(ys[i] + 1.5, r.y[i], 0.2)
+        }
+    }
+
+    @Test
+    fun theStreamingFollowerOfTheLivenessCheckIsTheSame() {
+        val frames = (0..2).map { k -> image(160, 120, { _, _ -> 2.0 * k }, { _, _ -> -1.0 * k }) }
+        val xs = doubleArrayOf(50.0, 90.0)
+        val ys = doubleArrayOf(50.0, 70.0)
+        val batch = DenseFlow().follow(frames, xs, ys)
+        val f = DenseFlowFollower()
+        f.begin(frames[0], xs, ys, 60.0)
+        f.next(frames[1])
+        f.next(frames[2])
+        val stream = f.result()
+        for (i in xs.indices) {
+            assertEquals(batch.x[i], stream.x[i], 1e-9)
+            assertEquals(batch.y[i], stream.y[i], 1e-9)
         }
     }
 

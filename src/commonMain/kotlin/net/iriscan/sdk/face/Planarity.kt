@@ -9,6 +9,10 @@ object Planarity {
      * Least-squares homography that maps (ax[i], ay[i]) to (bx[i], by[i]), as 9 numbers in row-major order
      * with the last one equal to 1. Null when there are fewer than 4 points, the arrays differ in size,
      * or the points are degenerate (all on one line, or the system is singular).
+     *
+     * Like OpenCV's `findHomography` with method 0: a normalised linear fit, then (with more than 4 points) up
+     * to 10 Levenberg-Marquardt steps that minimise the distances in the second image. The liveness threshold
+     * was measured with OpenCV, and the linear fit alone leaves residuals a few percent larger.
      */
     fun homography(ax: DoubleArray, ay: DoubleArray, bx: DoubleArray, by: DoubleArray): DoubleArray? {
         val n = ax.size
@@ -182,7 +186,66 @@ object Planarity {
         for (i in 0 until 9) {
             result[i] = h[i] / h8
         }
-        return result
+        return if (n > 4) refine(result, ax, ay, bx, by) else result
+    }
+
+    /** Levenberg-Marquardt on the 8 free entries of [h] (the last stays 1), minimising the squared distances. */
+    private fun refine(h: DoubleArray, ax: DoubleArray, ay: DoubleArray, bx: DoubleArray, by: DoubleArray): DoubleArray {
+        fun cost(p: DoubleArray): Double {
+            var c = 0.0
+            for (i in ax.indices) {
+                val w = p[6] * ax[i] + p[7] * ay[i] + 1.0
+                if (abs(w) < 1e-12) return Double.POSITIVE_INFINITY
+                val dx = (p[0] * ax[i] + p[1] * ay[i] + p[2]) / w - bx[i]
+                val dy = (p[3] * ax[i] + p[4] * ay[i] + p[5]) / w - by[i]
+                c += dx * dx + dy * dy
+            }
+            return c
+        }
+        var p = h.copyOf()
+        var c = cost(p)
+        var lambda = 1e-3
+        val jtj = Array(8) { DoubleArray(8) }
+        val jtr = DoubleArray(8)
+        val jx = DoubleArray(8)
+        val jy = DoubleArray(8)
+        repeat(10) {
+            for (r in 0 until 8) {
+                jtr[r] = 0.0
+                jtj[r].fill(0.0)
+            }
+            for (i in ax.indices) {
+                val w = p[6] * ax[i] + p[7] * ay[i] + 1.0
+                val iw = 1.0 / w
+                val xi = (p[0] * ax[i] + p[1] * ay[i] + p[2]) * iw
+                val yi = (p[3] * ax[i] + p[4] * ay[i] + p[5]) * iw
+                jx[0] = ax[i] * iw; jx[1] = ay[i] * iw; jx[2] = iw; jx[3] = 0.0; jx[4] = 0.0; jx[5] = 0.0
+                jx[6] = -ax[i] * iw * xi; jx[7] = -ay[i] * iw * xi
+                jy[0] = 0.0; jy[1] = 0.0; jy[2] = 0.0; jy[3] = ax[i] * iw; jy[4] = ay[i] * iw; jy[5] = iw
+                jy[6] = -ax[i] * iw * yi; jy[7] = -ay[i] * iw * yi
+                val ex = xi - bx[i]
+                val ey = yi - by[i]
+                for (r in 0 until 8) {
+                    jtr[r] += jx[r] * ex + jy[r] * ey
+                    for (q in 0 until 8) jtj[r][q] += jx[r] * jx[q] + jy[r] * jy[q]
+                }
+            }
+            while (true) {
+                val a = Array(8) { r -> DoubleArray(8) { q -> jtj[r][q] * (if (r == q) 1.0 + lambda else 1.0) } }
+                val step = solveLinearSystem(a, DoubleArray(8) { -jtr[it] }) ?: return p
+                val next = DoubleArray(9) { if (it < 8) p[it] + step[it] else 1.0 }
+                val nc = cost(next)
+                if (nc < c) {
+                    p = next
+                    c = nc
+                    lambda = maxOf(lambda / 10, 1e-12)
+                    break
+                }
+                lambda *= 10
+                if (lambda > 1e12) return p
+            }
+        }
+        return p
     }
 
     /**

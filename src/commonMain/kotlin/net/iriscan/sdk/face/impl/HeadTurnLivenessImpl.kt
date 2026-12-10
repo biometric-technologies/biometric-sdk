@@ -2,6 +2,7 @@ package net.iriscan.sdk.face.impl
 
 import net.iriscan.sdk.core.image.Image
 import net.iriscan.sdk.core.image.NativeImage
+import net.iriscan.sdk.face.CaptureIntegritySignals
 import net.iriscan.sdk.face.ColourChallenge
 import net.iriscan.sdk.face.GreyImage
 import net.iriscan.sdk.face.HeadTurnLightSource
@@ -43,11 +44,20 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
 
     /** A camera frame, converted only when the session needs it. */
     private class Frame(val native: NativeImage) {
-        val image: Image by lazy { nativeToImage(native) }
+        val decoded = lazy { nativeToImage(native) }
+        val image: Image by decoded
         val grey: GreyImage by lazy { greyOf(image) }
     }
 
-    override fun start(): HeadTurnLivenessCheck {
+    override fun start(): HeadTurnLivenessCheck = start(null)
+
+    override fun start(serverChallenge: String?): HeadTurnLivenessCheck {
+        require(serverChallenge == null || (serverChallenge.length <= 256 && ';' !in serverChallenge)) {
+            "serverChallenge must be at most 256 characters without ';'"
+        }
+        val device = deviceIntegritySignals()
+        val frameIntegrity = FrameIntegrity()
+        val sessionId = Random.nextBytes(16).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
         val challenge = headTurnChallenge(props.steps, props.stepTimeoutMillis)
         val meshOf = { f: Frame -> mesh.landmarks(f.image) }
         val light = props.light?.let { l ->
@@ -68,18 +78,49 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
             light = light,
         )
         return object : HeadTurnLivenessCheck {
+            private var state = HeadTurnLivenessState.IN_PROGRESS
+            private val ended get() = state != HeadTurnLivenessState.IN_PROGRESS
+
             override val steps: List<Int> get() = challenge.steps
-            override val currentDirection: Int? get() = challenge.currentDirection
+            override val currentDirection: Int? get() = if (ended) null else challenge.currentDirection
             override val waitingForStraight: Boolean
-                get() = challenge.state == LivenessChallenge.State.WaitingStraight
-            override val inLightPhase: Boolean get() = session.inLightPhase
-            override val screenColour: ColourChallenge.Colour? get() = light?.screenColour
-            override val torchOn: Boolean get() = light?.torchOn ?: false
+                get() = !ended && challenge.state == LivenessChallenge.State.WaitingStraight
+            override val inLightPhase: Boolean get() = !ended && session.inLightPhase
+            override val screenColour: ColourChallenge.Colour? get() = if (ended) null else light?.screenColour
+            override val torchOn: Boolean get() = !ended && light?.torchOn ?: false
             override val parallaxScores: List<Double> get() = session.measured.map { it.score }
             override val lightScore: Double? get() = session.lightScore()
+            override val integritySignals: Set<String> get() = device + frameIntegrity.signals
 
-            override fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState =
-                when (val s = session.onFrame(Frame(image), position.detectPosition(image), timestampMillis)) {
+            override fun summary(): String = buildString {
+                append("iriscan-head-turn-v1")
+                append(";challenge=").append(serverChallenge ?: "")
+                append(";session=").append(sessionId)
+                append(";state=").append(state.name)
+                append(";steps=").append(challenge.steps.joinToString(","))
+                append(";parallax=").append(parallaxScores.joinToString(","))
+                append(";light=").append(lightScore?.toString() ?: "")
+                append(";signals=").append(integritySignals.sorted().joinToString(","))
+            }
+
+            override fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState {
+                if (ended) return state
+                frameIntegrity.onFrame(timestampMillis)
+                if (props.integrity.rejectCompromisedDevice && device.isNotEmpty()) {
+                    state = HeadTurnLivenessState.UNTRUSTED_CAPTURE
+                    return state
+                }
+                val frame = Frame(image)
+                val s = sessionState(session.onFrame(frame, position.detectPosition(image), timestampMillis))
+                if (frame.decoded.isInitialized()) frameIntegrity.onImage(frame.image)
+                state = if (props.integrity.rejectIrregularFrames &&
+                    frameIntegrity.signals.any { it in CaptureIntegritySignals.FRAMES }
+                ) HeadTurnLivenessState.UNTRUSTED_CAPTURE else s
+                return state
+            }
+
+            private fun sessionState(s: HeadTurnSession.State): HeadTurnLivenessState =
+                when (s) {
                     is HeadTurnSession.State.InProgress -> HeadTurnLivenessState.IN_PROGRESS
                     is HeadTurnSession.State.Passed -> HeadTurnLivenessState.PASSED
                     is HeadTurnSession.State.Failed -> when (s.reason) {

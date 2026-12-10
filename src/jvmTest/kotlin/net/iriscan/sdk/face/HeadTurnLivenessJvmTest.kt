@@ -50,5 +50,7 @@ class HeadTurnLivenessJvmTest {
         assertFalse(check.torchOn)
         assertEquals(HeadTurnLivenessState.NO_FACE, check.onFrame(frame, 4001))
         assertFalse(check.inLightPhase)
+        assertNull(check.lightScore)
+        assertEquals(emptyList(), check.parallaxScores)
     }
 }

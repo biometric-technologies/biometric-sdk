@@ -2,13 +2,16 @@ package net.iriscan.sdk.face.impl
 
 import net.iriscan.sdk.core.image.Image
 import net.iriscan.sdk.core.image.NativeImage
+import net.iriscan.sdk.face.ColourChallenge
 import net.iriscan.sdk.face.GreyImage
+import net.iriscan.sdk.face.HeadTurnLightSource
 import net.iriscan.sdk.face.HeadTurnLiveness
 import net.iriscan.sdk.face.HeadTurnLivenessCheck
 import net.iriscan.sdk.face.HeadTurnLivenessProperties
 import net.iriscan.sdk.face.HeadTurnLivenessState
 import net.iriscan.sdk.face.LivenessChallenge
 import net.iriscan.sdk.face.LivenessModelPositionConfiguration
+import net.iriscan.sdk.face.TorchChallenge
 import kotlin.random.Random
 
 /** The platform image as the SDK's RGB [Image]. */
@@ -46,17 +49,34 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
 
     override fun start(): HeadTurnLivenessCheck {
         val challenge = headTurnChallenge(props.steps, props.stepTimeoutMillis)
-        val session = HeadTurnSession<Frame>(
+        val meshOf = { f: Frame -> mesh.landmarks(f.image) }
+        val light = props.light?.let { l ->
+            LightCheck<Frame>(
+                colour = if (l.source == HeadTurnLightSource.SCREEN_COLOUR) ColourChallenge.random() else null,
+                torch = if (l.source == HeadTurnLightSource.TORCH) TorchChallenge.random() else null,
+                threshold = l.threshold,
+                startTimeoutMillis = props.stepTimeoutMillis,
+                mesh = meshOf,
+                image = { it.image },
+            )
+        }
+        val session = HeadTurnSession(
             challenge,
             HeadTurnParallax(props.parallaxThreshold),
-            mesh = { mesh.landmarks(it.image) },
+            mesh = meshOf,
             grey = { it.grey },
+            light = light,
         )
         return object : HeadTurnLivenessCheck {
             override val steps: List<Int> get() = challenge.steps
             override val currentDirection: Int? get() = challenge.currentDirection
             override val waitingForStraight: Boolean
                 get() = challenge.state == LivenessChallenge.State.WaitingStraight
+            override val inLightPhase: Boolean get() = session.inLightPhase
+            override val screenColour: ColourChallenge.Colour? get() = light?.screenColour
+            override val torchOn: Boolean get() = light?.torchOn ?: false
+            override val parallaxScores: List<Double> get() = session.measured.map { it.score }
+            override val lightScore: Double? get() = session.lightScore()
 
             override fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState =
                 when (val s = session.onFrame(Frame(image), position.detectPosition(image), timestampMillis)) {
@@ -67,6 +87,7 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
                         HeadTurnSession.Reason.WRONG_TURN -> HeadTurnLivenessState.WRONG_TURN
                         HeadTurnSession.Reason.NOT_A_HEAD -> HeadTurnLivenessState.NOT_A_HEAD
                         HeadTurnSession.Reason.NO_FACE -> HeadTurnLivenessState.NO_FACE
+                        HeadTurnSession.Reason.LIGHT_NOT_FOLLOWED -> HeadTurnLivenessState.LIGHT_NOT_FOLLOWED
                     }
                 }
         }

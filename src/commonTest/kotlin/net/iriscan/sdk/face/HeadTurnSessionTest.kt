@@ -1,8 +1,11 @@
 package net.iriscan.sdk.face
 
+import net.iriscan.sdk.core.image.Image
+import net.iriscan.sdk.core.image.ImageColorType
 import net.iriscan.sdk.face.impl.FaceMeshPoints
 import net.iriscan.sdk.face.impl.HeadTurnParallax
 import net.iriscan.sdk.face.impl.HeadTurnSession
+import net.iriscan.sdk.face.impl.LightCheck
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -42,6 +45,7 @@ class HeadTurnSessionTest {
     /** A frame: its own grey image (only its identity matters) and the mesh the face mesh model would give. */
     private class Frame(val mesh: FaceMeshPoints?) {
         val grey = GreyImage(1, 1, FloatArray(1))
+        val image = Image(640, 480, ImageColorType.RGB, IntArray(640 * 480) { 0x806050 })
     }
 
     /** Follows the points to where the mesh of the current frame has them; remembers where it began. */
@@ -67,14 +71,15 @@ class HeadTurnSessionTest {
         }
     }
 
-    private class Run(steps: List<Int>, frames: List<Frame>) {
+    private class Run(steps: List<Int>, frames: List<Frame>, light: LightCheck<Frame>? = null) {
         val byGrey = frames.associateBy { it.grey }
         val followers = mutableListOf<MeshFollower>()
-        val session = HeadTurnSession<Frame>(
+        val session = HeadTurnSession(
             LivenessChallenge(steps, holdFrames = 1),
             HeadTurnParallax(threshold = -9.0, follower = { MeshFollower(byGrey).also { followers += it } }),
             mesh = { it.mesh },
             grey = { it.grey },
+            light = light,
         )
         var t = 0L
 
@@ -166,6 +171,47 @@ class HeadTurnSessionTest {
         val late = slow.session.onFrame(f[0], 0, 10_000)
         assertTrue(late is HeadTurnSession.State.Failed)
         assertEquals(HeadTurnSession.Reason.TIMEOUT, late.reason)
+    }
+
+    /** A torch sequence on a face that does not change: score 0, so [threshold] decides. */
+    private fun light(threshold: Double) = LightCheck<Frame>(
+        null, TorchChallenge(listOf(true, false, true, false)), threshold, startTimeoutMillis = 4000,
+        mesh = { it.mesh }, image = { it.image },
+    )
+
+    @Test
+    fun theTurnsStartAfterTheLightSequence() {
+        val f = listOf(Frame(view(head, 0.0)), Frame(view(head, 20.0)))
+        val run = Run(listOf(1), f, light(threshold = -0.5))
+        assertTrue(run.session.inLightPhase)
+        // a turn during the light sequence does not count for the challenge
+        run.feed(f[0], 0)
+        assertTrue(run.feed(f[1], 1) is HeadTurnSession.State.InProgress)
+        while (run.session.inLightPhase) run.feed(f[0], 0)
+        assertEquals(LivenessChallenge.State.WaitingStraight, run.session.challenge.state)
+        run.feed(f[0], 0)
+        val end = run.feed(f[1], 1)
+        assertTrue(end is HeadTurnSession.State.Passed, "$end")
+        assertEquals(0.0, end.lightScore)
+        assertEquals(0.0, run.session.lightScore())
+        assertEquals(1, run.session.measured.size)
+    }
+
+    @Test
+    fun aFaceThatDoesNotFollowTheLightFails() {
+        val f = listOf(Frame(view(head, 0.0)))
+        val run = Run(listOf(1), f, light(threshold = 0.5))
+        var s: HeadTurnSession.State = run.feed(f[0], 0)
+        while (s is HeadTurnSession.State.InProgress) s = run.feed(f[0], 0)
+        assertTrue(s is HeadTurnSession.State.Failed, "$s")
+        assertEquals(HeadTurnSession.Reason.LIGHT_NOT_FOLLOWED, s.reason)
+        assertEquals(0.0, s.lightScore)
+
+        val noFace = Run(listOf(1), listOf(Frame(null)), light(threshold = 0.5))
+        noFace.session.onFrame(Frame(null), 0, 0)
+        val late = noFace.session.onFrame(Frame(null), 0, 5000)
+        assertTrue(late is HeadTurnSession.State.Failed)
+        assertEquals(HeadTurnSession.Reason.NO_FACE, late.reason)
     }
 
     @Test

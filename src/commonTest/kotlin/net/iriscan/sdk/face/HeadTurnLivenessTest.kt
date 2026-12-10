@@ -46,5 +46,10 @@ class HeadTurnLivenessTest {
         assertFailsWith<IllegalArgumentException> { HeadTurnLivenessProperties(null, -8.0, turnDegrees = 60.0) }
         assertFailsWith<IllegalArgumentException> { HeadTurnLivenessProperties(null, -8.0, steps = 0) }
         HeadTurnLivenessProperties(null, -8.0)
+        assertFailsWith<IllegalArgumentException> { HeadTurnLightProperties(HeadTurnLightSource.TORCH, 1.5) }
+        assertFailsWith<IllegalArgumentException> {
+            HeadTurnLightProperties(HeadTurnLightSource.SCREEN_COLOUR, Double.NaN)
+        }
+        HeadTurnLivenessProperties(null, -8.0, light = HeadTurnLightProperties(HeadTurnLightSource.SCREEN_COLOUR, 0.5))
     }
 }

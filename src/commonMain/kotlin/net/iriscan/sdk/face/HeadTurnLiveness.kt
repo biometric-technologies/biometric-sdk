@@ -26,6 +26,11 @@ class HeadTurnLivenessProperties(
     val steps: Int = 3,
     /** Time for each phase of a step (straight, then turned). */
     val stepTimeoutMillis: Long = 4000,
+    /**
+     * A light sequence before the turns: needed to stop a replayed video whose attacker switches clips to follow
+     * the direction prompts. Null: no light sequence.
+     */
+    val light: HeadTurnLightProperties? = null,
 ) {
     init {
         require(parallaxThreshold.isFinite()) { "parallaxThreshold must be a number" }
@@ -33,6 +38,34 @@ class HeadTurnLivenessProperties(
         require(steps in 1..10) { "steps must be from 1 to 10, was $steps" }
         require(stepTimeoutMillis > 0) { "stepTimeoutMillis must be positive" }
     }
+}
+
+/**
+ * The light sequence of a head-turn check: while the person looks straight at the phone, the app lights the face
+ * in a random sequence and the face must follow it ([ColourChallenge] on the front camera, [TorchChallenge] on
+ * the back camera). It takes 2.4 s with the screen and 4 s with the torch, plus 0.4 s.
+ */
+class HeadTurnLightProperties(
+    val source: HeadTurnLightSource,
+    /**
+     * Score at or above which the face followed the light. Checked on synthetic frames only so far, not on real
+     * captures, so it has no default: set it from captures with the phones it will run on.
+     */
+    val threshold: Double,
+) {
+    init {
+        require(threshold.isFinite() && threshold > -1.0 && threshold < 1.0) {
+            "threshold must be between -1 and 1, was $threshold"
+        }
+    }
+}
+
+enum class HeadTurnLightSource {
+    /** The front camera: fill the screen with [HeadTurnLivenessCheck.screenColour]. */
+    SCREEN_COLOUR,
+
+    /** The back camera: switch the torch with [HeadTurnLivenessCheck.torchOn]. */
+    TORCH,
 }
 
 /** Starts head-turn liveness checks. */
@@ -45,10 +78,14 @@ interface HeadTurnLiveness {
  * One head-turn liveness check on a camera stream. Show the user [currentDirection] and pass every camera frame
  * to [onFrame] until the state is no longer [HeadTurnLivenessState.IN_PROGRESS].
  *
+ * With [HeadTurnLivenessProperties.light], the check starts with the light sequence: while [inLightPhase], ask
+ * the user to look straight at the phone and show [screenColour] full screen or set the torch to [torchOn],
+ * reading them after every [onFrame]; the direction prompts start after it.
+ *
  * What it stops: a photo, a print (also bent) or a photo on a screen held in front of the camera, and a replayed
- * video that does not follow the random directions. What it does not stop on its own: a replayed video that an
- * attacker switches to follow the directions, a real-time deepfake, or frames injected into the camera stream.
- * It is not certified.
+ * video that does not follow the random directions; with the light sequence, also a replayed video that an
+ * attacker switches to follow the directions. What it does not stop: a real-time deepfake, or frames injected
+ * into the camera stream. It is not certified.
  *
  * Not thread-safe: feed frames from one thread.
  */
@@ -61,6 +98,24 @@ interface HeadTurnLivenessCheck {
 
     /** Whether the user should first look straight before the next turn. */
     val waitingForStraight: Boolean
+
+    /** Whether the light sequence is still running or waiting for a straight face; the turns come after it. */
+    val inLightPhase: Boolean
+
+    /** The colour to fill the screen with now ([HeadTurnLightSource.SCREEN_COLOUR]); null outside the sequence. */
+    val screenColour: ColourChallenge.Colour?
+
+    /** Whether the torch should be on now ([HeadTurnLightSource.TORCH]); false outside the sequence. */
+    val torchOn: Boolean
+
+    /**
+     * The parallax scores of the left and right turns measured so far, in order; NaN when the face was lost on a
+     * turn. For setting and checking thresholds on your own captures; the decision is already in the state.
+     */
+    val parallaxScores: List<Double>
+
+    /** The light sequence's score once it has been measured; null before that and without a light sequence. */
+    val lightScore: Double?
 
     fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState
 }
@@ -80,6 +135,9 @@ enum class HeadTurnLivenessState {
     /** A turn moved like a flat surface, or the face was lost on it. */
     NOT_A_HEAD,
 
-    /** No face mesh on the straight frame before a turn. */
+    /** No face mesh on the straight frame before a turn, or before the light sequence in time. */
     NO_FACE,
+
+    /** The face did not follow the light sequence. */
+    LIGHT_NOT_FOLLOWED,
 }

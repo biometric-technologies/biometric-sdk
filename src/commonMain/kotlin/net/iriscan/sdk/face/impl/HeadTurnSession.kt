@@ -17,6 +17,10 @@ import net.iriscan.sdk.face.LivenessChallenge
  * for a turn, and on the frame that completes it; the frames in between go to the point follower one by one,
  * so only the last one is kept. [F] is the frame type of the platform, [mesh] and [grey] read it.
  *
+ * With [light], the check starts with the light sequence ([LightCheck]) while the person looks straight, and
+ * the head-direction challenge starts on the frame after it passed. The light stops a replayed video even when
+ * the attacker switches clips to follow the direction prompts; the parallax does not.
+ *
  * Not thread-safe: feed frames from one thread.
  */
 internal class HeadTurnSession<F>(
@@ -24,6 +28,7 @@ internal class HeadTurnSession<F>(
     private val parallax: HeadTurnParallax,
     private val mesh: (F) -> FaceMeshPoints?,
     private val grey: (F) -> GreyImage,
+    val light: LightCheck<F>? = null,
 ) {
     init {
         require(challenge.steps.any { it == LEFT || it == RIGHT }) {
@@ -34,9 +39,14 @@ internal class HeadTurnSession<F>(
     sealed class State {
         data class InProgress(val challenge: LivenessChallenge.State) : State()
 
-        data class Passed(val turns: List<HeadTurnParallax.Measurement>) : State()
+        /** [lightScore]: the light sequence's score, null without one. */
+        data class Passed(val turns: List<HeadTurnParallax.Measurement>, val lightScore: Double? = null) : State()
 
-        data class Failed(val reason: Reason, val turns: List<HeadTurnParallax.Measurement>) : State()
+        data class Failed(
+            val reason: Reason,
+            val turns: List<HeadTurnParallax.Measurement>,
+            val lightScore: Double? = null,
+        ) : State()
     }
 
     enum class Reason {
@@ -49,19 +59,37 @@ internal class HeadTurnSession<F>(
         /** A turn moved like a flat surface (or the mesh lost the face on it). */
         NOT_A_HEAD,
 
-        /** There was no face mesh on the straight frame before a turn. */
+        /** There was no face mesh on the straight frame before a turn, or before the light sequence in time. */
         NO_FACE,
+
+        /** The face did not follow the light sequence. */
+        LIGHT_NOT_FOLLOWED,
     }
+
+    /** Whether the light sequence is still to be passed (always false without [light]). */
+    val inLightPhase: Boolean
+        get() = light != null && light.state !is LightCheck.State.Passed && state is State.InProgress
 
     var state: State = State.InProgress(challenge.state)
         private set
 
     private val turns = mutableListOf<HeadTurnParallax.Measurement>()
+
+    /** The left and right turns measured so far. */
+    val measured: List<HeadTurnParallax.Measurement> get() = turns.toList()
     private var turn: HeadTurnParallax.Turn? = null
     private var turning = false
 
     fun onFrame(frame: F, direction: Int, timestampMillis: Long): State {
         if (state !is State.InProgress) return state
+        if (light != null && light.state !is LightCheck.State.Passed) {
+            val l = light.onFrame(frame, direction, timestampMillis)
+            if (l is LightCheck.State.Failed) {
+                return fail(if (l.score == null) Reason.NO_FACE else Reason.LIGHT_NOT_FOLLOWED)
+            }
+            // the head-direction challenge starts on the frame after the light sequence passed
+            return state
+        }
         val before = challenge.state
         val after = challenge.onFrame(direction, timestampMillis)
         val asked = (before as? LivenessChallenge.State.AskTurn)?.direction
@@ -104,10 +132,11 @@ internal class HeadTurnSession<F>(
 
     private fun update(c: LivenessChallenge.State): State {
         state = when (c) {
-            is LivenessChallenge.State.Passed -> State.Passed(turns.toList())
+            is LivenessChallenge.State.Passed -> State.Passed(turns.toList(), lightScore())
             is LivenessChallenge.State.Failed -> State.Failed(
                 if (c.reason == LivenessChallenge.Reason.TIMEOUT) Reason.TIMEOUT else Reason.WRONG_TURN,
                 turns.toList(),
+                lightScore(),
             )
             else -> State.InProgress(c)
         }
@@ -116,8 +145,15 @@ internal class HeadTurnSession<F>(
 
     private fun fail(reason: Reason): State {
         turn = null
-        state = State.Failed(reason, turns.toList())
+        state = State.Failed(reason, turns.toList(), lightScore())
         return state
+    }
+
+    /** The light sequence's score once it has been measured; null before and without one. */
+    fun lightScore(): Double? = when (val l = light?.state) {
+        is LightCheck.State.Passed -> l.score
+        is LightCheck.State.Failed -> l.score
+        else -> null
     }
 
     private companion object {

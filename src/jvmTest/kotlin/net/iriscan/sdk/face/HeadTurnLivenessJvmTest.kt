@@ -52,5 +52,29 @@ class HeadTurnLivenessJvmTest {
         assertFalse(check.inLightPhase)
         assertNull(check.lightScore)
         assertEquals(emptyList(), check.parallaxScores)
+        assertTrue(check.summary().startsWith("iriscan-head-turn-v1;challenge=;session="), check.summary())
+        assertTrue(check.summary().contains(";state=NO_FACE;"), check.summary())
+    }
+
+    @Test
+    fun repeatedFramesAreRejectedWhenConfigured() {
+        if (Loader.getPlatform() !in setOf("linux-x86_64", "linux-arm64", "macosx-x86_64", "macosx-arm64", "windows-x86_64")) return
+        val light = HeadTurnLightProperties(HeadTurnLightSource.SCREEN_COLOUR, threshold = 0.5)
+        val props = FaceLivenessDetectionProperties(
+            null, null,
+            headTurn = HeadTurnLivenessProperties(
+                null, parallaxThreshold = -7.9, light = light,
+                integrity = CaptureIntegrityProperties(rejectIrregularFrames = true),
+            ),
+        )
+        val check = FaceOperationsImpl(FaceConfig(null, null, null, props)).livenessHeadTurn().start("server-nonce-1")
+        // the light sequence decodes every frame while it waits for a face, so the same frame four times repeats
+        val frame = BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB)
+        for (k in 0 until 3) assertEquals(HeadTurnLivenessState.IN_PROGRESS, check.onFrame(frame, k * 33L))
+        assertEquals(HeadTurnLivenessState.UNTRUSTED_CAPTURE, check.onFrame(frame, 99))
+        assertTrue(CaptureIntegritySignals.REPEATED_FRAMES in check.integritySignals)
+        assertEquals(HeadTurnLivenessState.UNTRUSTED_CAPTURE, check.onFrame(frame, 132))
+        assertTrue(check.summary().contains(";challenge=server-nonce-1;"), check.summary())
+        assertFalse(check.inLightPhase)
     }
 }

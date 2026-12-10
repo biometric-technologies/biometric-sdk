@@ -75,6 +75,8 @@ class FaceMatchProperties(
 class FaceLivenessDetectionProperties(
     val photo: LivenessModelPhotoConfiguration?,
     val position: LivenessModelPositionConfiguration?,
+    /** The head-turn liveness check ([FaceOperations.livenessHeadTurn]); null leaves it off. */
+    val headTurn: HeadTurnLivenessProperties? = null,
 )
 
 class LivenessModelPositionConfiguration(

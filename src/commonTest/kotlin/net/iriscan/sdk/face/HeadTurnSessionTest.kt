@@ -193,6 +193,8 @@ class HeadTurnSessionTest {
         val end = run.feed(f[1], 1)
         assertTrue(end is HeadTurnSession.State.Passed, "$end")
         assertEquals(0.0, end.lightScore)
+        assertEquals(0.0, run.session.lightScore())
+        assertEquals(1, run.session.measured.size)
     }
 
     @Test

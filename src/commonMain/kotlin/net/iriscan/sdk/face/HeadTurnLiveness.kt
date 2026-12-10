@@ -31,6 +31,8 @@ class HeadTurnLivenessProperties(
      * the direction prompts. Null: no light sequence.
      */
     val light: HeadTurnLightProperties? = null,
+    /** What to do with signs that the frames do not come from this phone's camera; by default they are reported. */
+    val integrity: CaptureIntegrityProperties = CaptureIntegrityProperties(),
 ) {
     init {
         require(parallaxThreshold.isFinite()) { "parallaxThreshold must be a number" }
@@ -72,6 +74,12 @@ enum class HeadTurnLightSource {
 interface HeadTurnLiveness {
     /** A new check with a random sequence of directions. */
     fun start(): HeadTurnLivenessCheck
+
+    /**
+     * A new check whose [HeadTurnLivenessCheck.summary] carries [serverChallenge] (at most 256 characters, no ';'),
+     * a fresh value from your server, so that an attested summary cannot be replayed.
+     */
+    fun start(serverChallenge: String?): HeadTurnLivenessCheck
 }
 
 /**
@@ -84,8 +92,10 @@ interface HeadTurnLiveness {
  *
  * What it stops: a photo, a print (also bent) or a photo on a screen held in front of the camera, and a replayed
  * video that does not follow the random directions; with the light sequence, also a replayed video that an
- * attacker switches to follow the directions. What it does not stop: a real-time deepfake, or frames injected
- * into the camera stream. It is not certified.
+ * attacker switches to follow the directions. What it does not stop on its own: a real-time deepfake, or frames
+ * injected into the camera stream; [integritySignals] report the common injection tools and timing anomalies
+ * ([CaptureIntegrityProperties]), and a server can verify a platform attestation over [summary]. It is not
+ * certified.
  *
  * Not thread-safe: feed frames from one thread.
  */
@@ -117,6 +127,17 @@ interface HeadTurnLivenessCheck {
     /** The light sequence's score once it has been measured; null before that and without a light sequence. */
     val lightScore: Double?
 
+    /** [CaptureIntegritySignals] found so far: the device's, from the start, and the frames'. */
+    val integritySignals: Set<String>
+
+    /**
+     * One line with the server challenge, a random session id, the state, the steps, the scores and the integrity
+     * signals. To let a server trust the outcome, request a platform attestation (Play Integrity, App Attest) with
+     * the SHA-256 of this line as the nonce or client data, and send both; the server checks the attestation,
+     * hashes the line itself and checks its own challenge.
+     */
+    fun summary(): String
+
     fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState
 }
 
@@ -140,4 +161,7 @@ enum class HeadTurnLivenessState {
 
     /** The face did not follow the light sequence. */
     LIGHT_NOT_FOLLOWED,
+
+    /** The device or the frames showed signs of an injected stream, and [CaptureIntegrityProperties] rejects them. */
+    UNTRUSTED_CAPTURE,
 }

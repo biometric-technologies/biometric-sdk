@@ -1,8 +1,7 @@
 package net.iriscan.sdk.face.impl
 
 import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.pointed
-import kotlinx.cinterop.plus
+import kotlinx.cinterop.get
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -89,7 +88,7 @@ internal actual class FaceMeshInternal actual constructor(config: FaceMeshModelC
         var sx = 0.0
         var sy = 0.0
         for (i in 0 until count) {
-            val p = (points + i)!!.pointed
+            val p = points[i]
             sx += left + p.x * bw
             sy += top + (1 - p.y) * bh
         }

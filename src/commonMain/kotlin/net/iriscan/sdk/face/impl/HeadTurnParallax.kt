@@ -11,12 +11,13 @@ import kotlin.math.hypot
  * surface (a photo, a print, a screen)?
  *
  * Input: the frames from the straight face to the turned face, and the face mesh of the first and the last
- * frame. Two measures of how far the motion is from that of a surface, both on the [RIGID_POINTS] of the mesh
+ * frame. A camera session feeds them one by one ([start], [Turn.add], [Turn.finish]), so only the last frame is
+ * kept in memory. Two measures of how far the motion is from that of a surface, both on the [RIGID_POINTS] of the mesh
  * (above the base of the nose, without eyelids and brows, so that speech and blinks do not count):
  *
  *  - the mesh measure: [Planarity.bentResidual] between the two meshes. The mesh model fits a 3D face to
  *    whatever it sees, so it is easy to fool with a bent print; the bend is removed first.
- *  - the pixel measure: the same points followed through the frames by their pixels ([follow], by default
+ *  - the pixel measure: the same points followed through the frames by their pixels ([follower], by default
  *    [DenseFlow]), and [Planarity.residual] of where they went. A photo on a screen fools pixels less than the
  *    mesh.
  *
@@ -29,9 +30,8 @@ import kotlin.math.hypot
 internal class HeadTurnParallax(
     /** Scores at or above this pass. */
     val threshold: Double,
-    /** Follows points through the frames by their pixels; by default [DenseFlow] with OpenCV's medium preset. */
-    val follow: (frames: List<GreyImage>, x: DoubleArray, y: DoubleArray, eyeDistance: Double) -> PointTracker.Result =
-        { frames, x, y, _ -> DenseFlow().follow(frames, x, y) },
+    /** Makes a follower for each turn; by default [DenseFlow] with OpenCV's medium preset. */
+    val follower: () -> Follower = { DenseFlowFollower() },
     /** Fewer followed points than this give no score. */
     val minPoints: Int = 40,
 ) {
@@ -46,24 +46,71 @@ internal class HeadTurnParallax(
         val live: Boolean,
     )
 
+    /** Follows points frame by frame by their pixels. */
+    interface Follower {
+        /** Starts at [first] with the points (x[i], y[i]); [eyeDistance] is the face size in pixels. */
+        fun begin(first: GreyImage, x: DoubleArray, y: DoubleArray, eyeDistance: Double)
+
+        fun next(frame: GreyImage)
+
+        /** Where the points are in the last frame, and which ones are still followed. */
+        fun result(): PointTracker.Result
+    }
+
+    /** Starts a turn at the straight frame [first] with its face mesh. */
+    fun start(first: GreyImage, mesh: FaceMeshPoints): Turn = Turn(first, mesh)
+
+    /** One turn, fed frame by frame. */
+    inner class Turn internal constructor(first: GreyImage, start: FaceMeshPoints) {
+        private val e: Double
+        private val ax: DoubleArray
+        private val ay: DoubleArray
+        private val f = follower()
+
+        /** Frames seen so far, the first one included. */
+        var frames = 1
+            private set
+
+        init {
+            require(start.x.size >= MESH_POINTS) { "The mesh needs $MESH_POINTS points" }
+            e = eyeDistance(start)
+            ax = DoubleArray(RIGID_POINTS.size) { start.x[RIGID_POINTS[it]] }
+            ay = DoubleArray(RIGID_POINTS.size) { start.y[RIGID_POINTS[it]] }
+            f.begin(first, ax, ay, e)
+        }
+
+        fun add(frame: GreyImage) {
+            f.next(frame)
+            frames++
+        }
+
+        /** The measurement from the first frame to the last one added, whose face mesh is [end] (null: no face). */
+        fun finish(end: FaceMeshPoints?): Measurement {
+            check(frames >= 2) { "A turn needs at least two frames" }
+            require(end == null || end.x.size >= MESH_POINTS) { "The mesh needs $MESH_POINTS points" }
+            val mesh = end?.let { m ->
+                Planarity.bentResidual(
+                    ax, ay, DoubleArray(RIGID_POINTS.size) { m.x[RIGID_POINTS[it]] },
+                    DoubleArray(RIGID_POINTS.size) { m.y[RIGID_POINTS[it]] }, e,
+                )
+            }
+            val followed = f.result()
+            val kept = followed.alive.indices.filter { followed.alive[it] }
+            val flow = if (kept.size < minPoints) null else Planarity.residual(
+                DoubleArray(kept.size) { ax[kept[it]] }, DoubleArray(kept.size) { ay[kept[it]] },
+                DoubleArray(kept.size) { followed.x[kept[it]] }, DoubleArray(kept.size) { followed.y[kept[it]] }, e,
+            )
+            val score = if (mesh == null || flow == null) Double.NaN else Planarity.combinedScore(mesh, flow)
+            return Measurement(score, mesh, flow, kept.size, !score.isNaN() && score >= threshold)
+        }
+    }
+
+    /** All frames of a turn at once. */
     fun measure(frames: List<GreyImage>, start: FaceMeshPoints, end: FaceMeshPoints): Measurement {
         require(frames.size >= 2) { "A turn needs at least two frames" }
-        require(start.x.size >= MESH_POINTS && end.x.size >= MESH_POINTS) { "The mesh needs $MESH_POINTS points" }
-        val e = eyeDistance(start)
-        val ax = DoubleArray(RIGID_POINTS.size) { start.x[RIGID_POINTS[it]] }
-        val ay = DoubleArray(RIGID_POINTS.size) { start.y[RIGID_POINTS[it]] }
-        val bx = DoubleArray(RIGID_POINTS.size) { end.x[RIGID_POINTS[it]] }
-        val by = DoubleArray(RIGID_POINTS.size) { end.y[RIGID_POINTS[it]] }
-        val mesh = Planarity.bentResidual(ax, ay, bx, by, e)
-
-        val followed = follow(frames, ax, ay, e)
-        val kept = followed.alive.indices.filter { followed.alive[it] }
-        val flow = if (kept.size < minPoints) null else Planarity.residual(
-            DoubleArray(kept.size) { ax[kept[it]] }, DoubleArray(kept.size) { ay[kept[it]] },
-            DoubleArray(kept.size) { followed.x[kept[it]] }, DoubleArray(kept.size) { followed.y[kept[it]] }, e,
-        )
-        val score = if (mesh == null || flow == null) Double.NaN else Planarity.combinedScore(mesh, flow)
-        return Measurement(score, mesh, flow, kept.size, !score.isNaN() && score >= threshold)
+        val turn = start(frames[0], start)
+        for (k in 1 until frames.size) turn.add(frames[k])
+        return turn.finish(end)
     }
 
     companion object {
@@ -97,4 +144,29 @@ internal class HeadTurnParallax(
             457, 458, 459, 460, 461, 462, 463, 464, 465, 467,
         )
     }
+}
+
+/** [DenseFlow] between consecutive frames, the way the evaluation follows the points. */
+internal class DenseFlowFollower(private val flow: DenseFlow = DenseFlow()) : HeadTurnParallax.Follower {
+    private var prev: GreyImage? = null
+    private var px = DoubleArray(0)
+    private var py = DoubleArray(0)
+
+    override fun begin(first: GreyImage, x: DoubleArray, y: DoubleArray, eyeDistance: Double) {
+        prev = first
+        px = x.copyOf()
+        py = y.copyOf()
+    }
+
+    override fun next(frame: GreyImage) {
+        val f = flow.calc(checkNotNull(prev) { "begin first" }, frame)
+        for (i in px.indices) {
+            val d = f.at(px[i], py[i])
+            px[i] += d[0]
+            py[i] += d[1]
+        }
+        prev = frame
+    }
+
+    override fun result() = PointTracker.Result(px.copyOf(), py.copyOf(), BooleanArray(px.size) { true })
 }

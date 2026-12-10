@@ -74,6 +74,9 @@ internal class HeadTurnSession<F>(
         private set
 
     private val turns = mutableListOf<HeadTurnParallax.Measurement>()
+
+    /** The left and right turns measured so far. */
+    val measured: List<HeadTurnParallax.Measurement> get() = turns.toList()
     private var turn: HeadTurnParallax.Turn? = null
     private var turning = false
 
@@ -146,7 +149,8 @@ internal class HeadTurnSession<F>(
         return state
     }
 
-    private fun lightScore(): Double? = when (val l = light?.state) {
+    /** The light sequence's score once it has been measured; null before and without one. */
+    fun lightScore(): Double? = when (val l = light?.state) {
         is LightCheck.State.Passed -> l.score
         is LightCheck.State.Failed -> l.score
         else -> null

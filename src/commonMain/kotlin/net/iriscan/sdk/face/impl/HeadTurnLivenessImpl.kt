@@ -75,6 +75,8 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
             override val inLightPhase: Boolean get() = session.inLightPhase
             override val screenColour: ColourChallenge.Colour? get() = light?.screenColour
             override val torchOn: Boolean get() = light?.torchOn ?: false
+            override val parallaxScores: List<Double> get() = session.measured.map { it.score }
+            override val lightScore: Double? get() = session.lightScore()
 
             override fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState =
                 when (val s = session.onFrame(Frame(image), position.detectPosition(image), timestampMillis)) {

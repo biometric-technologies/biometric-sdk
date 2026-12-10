@@ -21,17 +21,20 @@ import kotlin.math.hypot
  *    [DenseFlow]), and [Planarity.residual] of where they went. A photo on a screen fools pixels less than the
  *    mesh.
  *
- * The score is [Planarity.combinedScore] of the two; higher is more like a head. This is the score `combo_mq`
- * of the semi-synthetic evaluation in biometric-lab (liveness/eval/semisynthetic.py), where it was chosen on
- * a development set and then checked on held-out videos, with OpenCV's DIS flow; [DenseFlow] gives the same
- * flow. Point by point tracking ([PointTracker]) does clearly worse there: it sees the bend of a bent print. The
- * threshold stays a parameter until it is fixed from several draws of the evaluation.
+ * The score is [Planarity.combinedScore] of the two; higher is more like a head. This is the score `mq_dis_skip2`
+ * of the semi-synthetic evaluation in biometric-lab (liveness/eval/semisynthetic.py), chosen on a development set
+ * with OpenCV's DIS flow on every second frame; [DenseFlow] gives the same flow. Point by point tracking
+ * ([PointTracker]) does clearly worse there: it sees the bend of a bent print. The threshold stays a parameter
+ * until it is fixed from several draws of the evaluation.
  */
 internal class HeadTurnParallax(
     /** Scores at or above this pass. */
     val threshold: Double,
-    /** Makes a follower for each turn; by default [DenseFlow] with OpenCV's medium preset. */
-    val follower: () -> Follower = { DenseFlowFollower() },
+    /**
+     * Makes a follower for each turn; by default [DenseFlow] with OpenCV's medium preset on every second frame,
+     * which the evaluation chose (`mq_dis_skip2`: better on the development set than every frame, at half the cost).
+     */
+    val follower: () -> Follower = { DenseFlowFollower(every = 2) },
     /** Fewer followed points than this give no score. */
     val minPoints: Int = 40,
 ) {
@@ -146,19 +149,43 @@ internal class HeadTurnParallax(
     }
 }
 
-/** [DenseFlow] between consecutive frames, the way the evaluation follows the points. */
-internal class DenseFlowFollower(private val flow: DenseFlow = DenseFlow()) : HeadTurnParallax.Follower {
+/**
+ * [DenseFlow] from frame to frame, the way the evaluation follows the points: with [every] = 2 on every second
+ * frame (frames 0, 2, 4, ...) and, when the last frame is not one of them, one more step to the last frame.
+ */
+internal class DenseFlowFollower(
+    private val flow: DenseFlow = DenseFlow(),
+    private val every: Int = 1,
+) : HeadTurnParallax.Follower {
+    init {
+        require(every >= 1) { "every must be at least 1, was $every" }
+    }
+
     private var prev: GreyImage? = null
+    private var pending: GreyImage? = null
+    private var count = 0
     private var px = DoubleArray(0)
     private var py = DoubleArray(0)
 
     override fun begin(first: GreyImage, x: DoubleArray, y: DoubleArray, eyeDistance: Double) {
         prev = first
+        pending = null
+        count = 0
         px = x.copyOf()
         py = y.copyOf()
     }
 
     override fun next(frame: GreyImage) {
+        count++
+        if (count % every == 0) step(frame) else pending = frame
+    }
+
+    override fun result(): PointTracker.Result {
+        pending?.let { step(it) }
+        return PointTracker.Result(px.copyOf(), py.copyOf(), BooleanArray(px.size) { true })
+    }
+
+    private fun step(frame: GreyImage) {
         val f = flow.calc(checkNotNull(prev) { "begin first" }, frame)
         for (i in px.indices) {
             val d = f.at(px[i], py[i])
@@ -166,7 +193,6 @@ internal class DenseFlowFollower(private val flow: DenseFlow = DenseFlow()) : He
             py[i] += d[1]
         }
         prev = frame
+        pending = null
     }
-
-    override fun result() = PointTracker.Result(px.copyOf(), py.copyOf(), BooleanArray(px.size) { true })
 }

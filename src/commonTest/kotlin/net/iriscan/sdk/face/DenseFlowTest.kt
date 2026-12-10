@@ -88,6 +88,30 @@ class DenseFlowTest {
     }
 
     @Test
+    fun everySecondFrameAndTheLastOne() {
+        val frames = (0..3).map { k -> image(160, 120, { _, _ -> 1.5 * k }, { _, _ -> 0.5 * k }) }
+        val xs = doubleArrayOf(60.0, 100.0)
+        val ys = doubleArrayOf(50.0, 70.0)
+        // frames 0, 2, then the last one (3), as the evaluation's grays[::2] + [grays[-1]]
+        val expected = DenseFlow().follow(listOf(frames[0], frames[2], frames[3]), xs, ys)
+        val f = DenseFlowFollower(every = 2)
+        f.begin(frames[0], xs, ys, 60.0)
+        for (k in 1..3) f.next(frames[k])
+        val r = f.result()
+        for (i in xs.indices) {
+            assertEquals(expected.x[i], r.x[i], 1e-9)
+            assertEquals(expected.y[i], r.y[i], 1e-9)
+        }
+        // an odd number of frames ends on a used one: 0, 2, 4
+        val five = frames + image(160, 120, { _, _ -> 6.0 }, { _, _ -> 2.0 })
+        val g = DenseFlowFollower(every = 2)
+        g.begin(five[0], xs, ys, 60.0)
+        for (k in 1..4) g.next(five[k])
+        val e5 = DenseFlow().follow(listOf(five[0], five[2], five[4]), xs, ys)
+        assertEquals(e5.x[0], g.result().x[0], 1e-9)
+    }
+
+    @Test
     fun tooSmallOrDifferentSizes() {
         assertFailsWith<IllegalArgumentException> { DenseFlow().calc(image(10, 10), image(10, 10)) }
         assertFailsWith<IllegalArgumentException> { DenseFlow().calc(image(96, 72), image(72, 96)) }

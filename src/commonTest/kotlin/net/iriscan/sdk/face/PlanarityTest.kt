@@ -211,4 +211,62 @@ class PlanarityTest {
         assertTrue(Planarity.combinedScore(0.0, 0.5).isNaN())
         assertTrue(Planarity.combinedScore(0.5, -0.1).isNaN())
     }
+
+    /**
+     * 200 points with x, y uniform in [-100, 100] on the surface given by [surface] (x, y -> X, Y, Z in px), seen by
+     * a pinhole camera (focal length 500, distance 600) straight and turned by 25° about the vertical axis, with
+     * Gaussian noise of 0.5 px on both views. Returns ax, ay, bx, by.
+     */
+    private fun twoViews(seed: Int, surface: (Double, Double) -> DoubleArray): Array<DoubleArray> {
+        val random = Random(seed)
+        val normal = NormalRandom(random)
+        val t = 25.0 * PI_VAL / 180.0
+        val v = Array(4) { DoubleArray(200) }
+        for (i in 0 until 200) {
+            val p = surface(random.nextDouble() * 200.0 - 100.0, random.nextDouble() * 200.0 - 100.0)
+            v[0][i] = 500.0 * p[0] / (600.0 - p[2]) + normal.nextGaussian(0.0, 0.5)
+            v[1][i] = 500.0 * p[1] / (600.0 - p[2]) + normal.nextGaussian(0.0, 0.5)
+            val xr = p[0] * cos(t) + p[2] * sin(t)
+            val zr = -p[0] * sin(t) + p[2] * cos(t)
+            v[2][i] = 500.0 * xr / (600.0 - zr) + normal.nextGaussian(0.0, 0.5)
+            v[3][i] = 500.0 * p[1] / (600.0 - zr) + normal.nextGaussian(0.0, 0.5)
+        }
+        return v
+    }
+
+    @Test
+    fun bentResidualIgnoresABentSurfaceButNotABump() {
+        for (seed in 1..20) {
+            // a plane stays at the noise level
+            val plane = twoViews(seed) { x, y -> doubleArrayOf(x, y, 0.0) }
+            val pr = Planarity.bentResidual(plane[0], plane[1], plane[2], plane[3], 60.0)
+            assertNotNull(pr)
+            assertTrue(pr < 0.02, "plane: $pr for seed $seed")
+            // a sheet bent around the vertical axis (radius 120 px): the homography alone leaves a residual,
+            // the smooth warp removes it
+            val cylinder = twoViews(seed) { x, y -> doubleArrayOf(120.0 * sin(x / 120.0), y, 120.0 * (cos(x / 120.0) - 1)) }
+            val plain = Planarity.residual(cylinder[0], cylinder[1], cylinder[2], cylinder[3], 60.0)
+            val bent = Planarity.bentResidual(cylinder[0], cylinder[1], cylinder[2], cylinder[3], 60.0)
+            assertNotNull(plain)
+            assertNotNull(bent)
+            assertTrue(plain > 0.045, "cylinder, plain: $plain for seed $seed")
+            assertTrue(bent < 0.022, "cylinder, bent: $bent for seed $seed")
+            // a local bump (like a nose) keeps most of its residual
+            val bump = twoViews(seed) { x, y -> doubleArrayOf(x, y, 60.0 * exp(-(x * x + y * y) / (2.0 * 60.0 * 60.0))) }
+            val br = Planarity.bentResidual(bump[0], bump[1], bump[2], bump[3], 60.0)
+            assertNotNull(br)
+            assertTrue(br > 0.025, "bump: $br for seed $seed")
+        }
+    }
+
+    @Test
+    fun bentResidualNeedsSevenPointsAndAScale() {
+        val ax = doubleArrayOf(0.0, 10.0, 0.0, 10.0, 5.0, 2.0)
+        val ay = doubleArrayOf(0.0, 0.0, 10.0, 10.0, 5.0, 7.0)
+        assertNull(Planarity.bentResidual(ax, ay, ax, ay, 60.0))
+        val ax7 = ax + 8.0
+        val ay7 = ay + 3.0
+        assertNull(Planarity.bentResidual(ax7, ay7, ax7, ay7, 0.0))
+        assertNotNull(Planarity.bentResidual(ax7, ay7, ax7, ay7, 60.0))
+    }
 }

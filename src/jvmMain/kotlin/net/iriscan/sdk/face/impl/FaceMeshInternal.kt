@@ -5,7 +5,8 @@ import net.iriscan.sdk.face.FaceMeshModelConfiguration
 import net.iriscan.sdk.tf.InterpreterImpl
 
 /**
- * Face mesh on the JVM: BlazeFace finds the largest face, and the face landmark model gives its 468 points. The
+ * Face mesh on the JVM: BlazeFace finds the faces, the highest-scoring one is taken as MediaPipe's face mesh graph
+ * takes it ([BlazeFace.meshFace]), and the face landmark model gives its 468 points. The
  * model (1.2 MB, Apache-2.0, see models/NOTICE.md) is bundled in the jar like the detector, so nothing is
  * downloaded unless [config] names another file.
  */
@@ -21,7 +22,7 @@ internal actual class FaceMeshInternal actual constructor(config: FaceMeshModelC
     )
 
     actual fun landmarks(image: Image): FaceMeshPoints? {
-        val face = extractor.detectFaces(image).maxByOrNull { it.width * it.height } ?: return null
+        val face = BlazeFace.meshFace(extractor.detectFaces(image)) ?: return null
         // keypoint 0 is the person's right eye, keypoint 1 the left eye
         val roi = FaceMeshTensors.roi(
             face.left, face.top, face.width, face.height,

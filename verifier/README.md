@@ -18,6 +18,9 @@ It checks, for every result:
 4. **The policy, again on the server.** The state is `PASSED`; every left or right turn has a score at or above the
    server's parallax threshold; the light sequence, if you require it, scored at or above its threshold; and no
    rejected integrity signal (emulator, root, hook, debugger, irregular frame timing) was reported.
+5. **The face.** `HeadTurnLivenessCheck.faceImage()` is the face the check measured (the straight frame a turn
+   started from, cropped, as PNG bytes), and the summary carries its SHA-256. The face image the app sends must have
+   that digest, so the face you match or store is the face that passed, not a photo taken elsewhere.
 
 Every failed check is listed in the `Verdict`, with a reason code and a description for your logs.
 
@@ -29,9 +32,11 @@ server                                   app
 challenge = challenges.issue()  ───────▶ check = liveness.start(challenge)
                                          ... run the check ...
                                          line = check.summary()
+                                         face = check.faceImage()
                                          attestation over SHA-256(line)
-verifier.verifyAndroid(line, token) ◀─── line + attestation
-   or verifyIos(line, keyId, assertion)
+verifier.verifyAndroid(line, token, face) ◀─ line + attestation + face
+   or verifyIos(line, keyId, assertion, face)
+then match or store face
 ```
 
 ### Server (Kotlin)
@@ -60,27 +65,32 @@ fun challenge(): String = challenges.issue()
 // POST /liveness/result
 fun result(req: Request): Boolean {
     val verdict = when (req.platform) {
-        "android" -> verifier.verifyAndroid(req.summary, req.integrityToken)
-        else -> verifier.verifyIos(req.summary, req.keyId, req.assertion)
+        "android" -> verifier.verifyAndroid(req.summary, req.integrityToken, req.faceImage)
+        else -> verifier.verifyIos(req.summary, req.keyId, req.assertion, req.faceImage)
     }
     if (!verdict.accepted) log.info("liveness rejected: $verdict")
-    return verdict.accepted
+    return verdict.accepted                               // then match req.faceImage, the face that passed
 }
 ```
+
+If no face leaves the phone (the app matches on the device and the server only needs to know that the check passed),
+use `LivenessPolicy(..., requireFaceImage = false)`; a face image that is sent is still checked.
 
 From Java the same classes work as they are (`new HeadTurnVerifier(...)`, `verdict.getAccepted()`).
 
 ### Android app
 
-Use the Play Integrity API's standard request with the hash of the summary:
+Use the Play Integrity API's standard request with the hash of the summary, and send the face image with it as it
+is (re-encoding it changes its digest):
 
 ```kotlin
 val line = check.summary()
+val face = check.faceImage()
 val hash = MessageDigest.getInstance("SHA-256").digest(line.toByteArray())
     .joinToString("") { "%02x".format(it) }
 integrityTokenProvider.request(
     StandardIntegrityTokenRequest.builder().setRequestHash(hash).build()
-).addOnSuccessListener { response -> send(line, response.token()) }
+).addOnSuccessListener { response -> send(line, response.token(), face) }
 ```
 
 A classic request works too: pass the same digest base64url-encoded without padding as the nonce.
@@ -106,7 +116,7 @@ For every liveness result, sign the summary with that key:
 ```swift
 let line = check.summary()
 let assertion = try await service.generateAssertion(keyId, clientDataHash: Data(SHA256.hash(data: Data(line.utf8))))
-try await api.sendResult(summary: line, keyId: keyId, assertion: assertion)
+try await api.sendResult(summary: line, keyId: keyId, assertion: assertion, face: check.faceImage())
 ```
 
 ### Apple's root certificate
@@ -118,9 +128,8 @@ you pass `allowDevelopment = true`.
 
 ## What it does not establish
 
-- **That the face that passed is the face you then use.** The summary does not yet carry a digest of the image the
-  app matches or sends, so a modified app could pass the check with one person and send another's photo. Take the
-  image for matching from the same camera session in your app; binding the two in the summary is planned in the SDK.
+- **That the face image is good enough for matching.** It is a camera frame cropped to the face, at the camera's
+  resolution; check its size and quality as you would for any face you match.
 - **Liveness against attacks the check does not stop.** A real-time deepfake or frames injected below the app are
   not detected by the head-turn check itself; attestation makes injection harder (no emulator, no modified app), not
   impossible. See the SDK's notes on what the check stops.

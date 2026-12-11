@@ -307,6 +307,22 @@ class HeadTurnSessionTest {
         assertTrue(run.session.measured.isEmpty())
     }
 
+    @Test
+    fun theFaceFrameIsTheStraightFrameTheLastMeasuredTurnStartedFrom() {
+        val f = listOf(Frame(view(head, 0.0)), Frame(view(head, 20.0)), Frame(view(head, 0.0)), Frame(view(head, -20.0)))
+        val run = Run(listOf(1, 2), f)
+        assertNull(run.session.faceFrame)
+        run.feed(f[0], 0)
+        assertNull(run.session.faceFrame, "the turn has started but is not measured yet")
+        run.feed(f[1], 1)
+        assertSame(f[0], run.session.faceFrame)
+        assertSame(f[0].mesh, run.session.facePoints)
+        run.feed(f[2], 0)
+        assertTrue(run.feed(f[3], 2) is HeadTurnSession.State.Passed)
+        assertSame(f[2], run.session.faceFrame)
+        assertSame(f[2].mesh, run.session.facePoints)
+    }
+
     companion object {
         /** The yaw each [view] was made with. */
         private val viewYaws = HashMap<FaceMeshPoints, Double>()

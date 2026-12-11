@@ -131,12 +131,25 @@ interface HeadTurnLivenessCheck {
     val integritySignals: Set<String>
 
     /**
-     * One line with the server challenge, a random session id, the state, the steps, the scores and the integrity
-     * signals. To let a server trust the outcome, request a platform attestation (Play Integrity, App Attest) with
-     * the SHA-256 of this line as the nonce or client data, and send both; the server checks the attestation,
-     * hashes the line itself and checks its own challenge.
+     * One line with the server challenge, a random session id, the state, the steps, the scores, the integrity
+     * signals and the SHA-256 of [faceImage]:
+     * `iriscan-head-turn-v1;challenge=...;session=...;state=...;steps=...;parallax=...;light=...;signals=...;face=...`.
+     * Scores are written with at most six decimals and no exponent, the same on every platform. To let a server
+     * trust the outcome, request a platform attestation (Play Integrity, App Attest) with the SHA-256 of this line
+     * as the nonce or client data, and send both; the server checks the attestation, hashes the line itself and
+     * checks its own challenge. The server half is the `biometric-verifier` library (`verifier/` in this repository).
      */
     fun summary(): String
+
+    /**
+     * The face this check measured, as PNG bytes: the straight frame the last left or right turn started from (the
+     * one the parallax measurement compared the turned head with), cropped to a square 1.6 times the face mesh's
+     * extent. Null until a turn has been measured. Its SHA-256 is the `face=` field of [summary], so a server that
+     * receives these bytes with an attested summary can check that the face it matches or stores is the face that
+     * passed, and not a photo the app took elsewhere. Send the bytes as they are: decoding and re-encoding them
+     * changes the digest. Made once (the PNG encoding takes a moment on a phone), then copied on every call.
+     */
+    fun faceImage(): ByteArray?
 
     fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState
 }

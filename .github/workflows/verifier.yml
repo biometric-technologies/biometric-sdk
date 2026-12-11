@@ -1,0 +1,33 @@
+name: Validate the server verifier
+
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - 'verifier/**'
+      - '.github/workflows/verifier.yml'
+  pull_request:
+    paths:
+      - 'verifier/**'
+      - '.github/workflows/verifier.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Out
+        uses: actions/checkout@v5
+
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and test
+        run: ./gradlew -p verifier build

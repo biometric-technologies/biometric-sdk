@@ -21,6 +21,12 @@ public class LivenessPolicy @JvmOverloads constructor(
      * `low_frame_rate` is reported only.
      */
     public val rejectedSignals: Set<String> = DEFAULT_REJECTED_SIGNALS,
+    /**
+     * Require the face image of the check (`HeadTurnLivenessCheck.faceImage()`) with every result, and its SHA-256
+     * to be the summary's `face=`. Turn it off only when no face leaves the phone (the app matches on the device and
+     * the server needs the liveness result alone); a face image that is sent is checked either way.
+     */
+    public val requireFaceImage: Boolean = true,
 ) {
     init {
         require(parallaxThreshold.isFinite()) { "parallaxThreshold must be a number" }

@@ -16,8 +16,10 @@ from cryptography.x509.oid import NameOID
 
 APP_ID = "ABCDE12345.net.iriscan.demo"
 CHALLENGE = "registration-challenge"
+# face= is the SHA-256 of b"face-png-bytes", the stand-in for the PNG of faceImage() in the tests
 SUMMARY = ("iriscan-head-turn-v1;challenge=liveness-challenge;session=0123456789abcdef0123456789abcdef;"
-           "state=PASSED;steps=1,3,2;parallax=-5.5,-6.25;light=0.41;signals=")
+           "state=PASSED;steps=1,3,2;parallax=-5.5,-6.25;light=0.41;signals=;face="
+           + hashlib.sha256(b"face-png-bytes").hexdigest())
 NOT_BEFORE = datetime.datetime(2025, 1, 1, tzinfo=datetime.timezone.utc)
 NOT_AFTER = datetime.datetime(2035, 1, 1, tzinfo=datetime.timezone.utc)
 

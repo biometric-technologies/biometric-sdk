@@ -109,6 +109,14 @@ interface HeadTurnLivenessCheck {
     /** Whether the user should first look straight before the next turn. */
     val waitingForStraight: Boolean
 
+    /**
+     * Why the step now asked for is asked for again, until it is done: [HeadTurnRepeat.TOO_FAST] (show "turn more
+     * slowly") or [HeadTurnRepeat.TOO_SMALL] (show "look straight at the phone, then turn"); null when the step is
+     * asked for the first time and once the check has ended. A step asked for again has a new time limit; after two
+     * such repeats in one check the next one ends it as [HeadTurnLivenessState.TIMEOUT].
+     */
+    val repeatReason: HeadTurnRepeat?
+
     /** Whether the light sequence is still running or waiting for a straight face; the turns come after it. */
     val inLightPhase: Boolean
 
@@ -141,13 +149,25 @@ interface HeadTurnLivenessCheck {
     fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState
 }
 
+/** Why a left or right turn is asked for again instead of decided ([HeadTurnLivenessCheck.repeatReason]). */
+enum class HeadTurnRepeat {
+    /** The turn took less than 150 ms from straight to the end of the step: too fast to measure. */
+    TOO_FAST,
+
+    /**
+     * The turn spanned less than 12 degrees by the face mesh: the head was not straight when the step began, or did not
+     * turn far enough.
+     */
+    TOO_SMALL,
+}
+
 enum class HeadTurnLivenessState {
     IN_PROGRESS,
 
     /** Every step was done and every left or right turn moved like a head. */
     PASSED,
 
-    /** A step was not done in time. */
+    /** A step was not done in time, or more than two turns were too fast or too small to measure. */
     TIMEOUT,
 
     /** The head turned the wrong way. */

@@ -1,6 +1,7 @@
 package net.iriscan.sdk.face.impl
 
 import net.iriscan.sdk.face.GreyImage
+import net.iriscan.sdk.face.HeadTurnRepeat
 import net.iriscan.sdk.face.LivenessChallenge
 import kotlin.math.abs
 
@@ -23,9 +24,10 @@ import kotlin.math.abs
  * from it. So the turn starts at the step's first frame and again at every later frame that is within
  * [straightDegrees] of straight by [yaw] (from the face mesh, the same quantity on every platform), until the head
  * turns; the frames between that start and the end of the turn all go to the follower, the ones the challenge still
- * counts as straight included. A turn that spans less than [minTurnDegrees] by [yaw] is not decided: the challenge asks
- * for the same step again ([repeats]), at most [maxRepeats] times in one check, then the check ends as
- * [Reason.TIMEOUT].
+ * counts as straight included. A turn that spans less than [minTurnDegrees] by [yaw], or that took less than
+ * [minTurnMillis] from that start to the frame that completes the step by the camera timestamps, is not decided: the
+ * challenge asks for the same step again with a new time limit ([repeats], [repeatReason]), at most [maxRepeats]
+ * times in one check for both reasons together, then the check ends as [Reason.TIMEOUT].
  *
  * With [light], the check starts with the light sequence ([LightCheck]) while the person looks straight, and
  * the head-direction challenge starts on the frame after it passed. The light stops a replayed video even when
@@ -43,6 +45,13 @@ internal class HeadTurnSession<F>(
     val straightDegrees: Double = 8.0,
     /** A turn that spans fewer degrees by [yaw] is asked for again instead of measured (the evaluation's 12). */
     val minTurnDegrees: Double = 12.0,
+    /**
+     * A turn that took less time, from the frame it starts at to the frame that completes the step, by the camera
+     * timestamps, is asked for again instead of measured: the follower takes every second frame, so a faster turn
+     * gives it too few steps. At 30 fps a turn of 4 frame intervals (133 ms) is asked for again, one of 5 (167 ms) is
+     * measured.
+     */
+    val minTurnMillis: Long = 150,
     /** How many turns one check asks for again before it ends as [Reason.TIMEOUT]. */
     val maxRepeats: Int = 2,
     /** The head's yaw in degrees from a frame's face mesh and the image width; [MeshYaw] by default. */
@@ -53,6 +62,7 @@ internal class HeadTurnSession<F>(
             "The challenge needs at least one left or right turn for the parallax check, was ${challenge.steps}"
         }
         require(maxRepeats >= 0) { "maxRepeats must not be negative, was $maxRepeats" }
+        require(minTurnMillis >= 0) { "minTurnMillis must not be negative, was $minTurnMillis" }
     }
 
     sealed class State {
@@ -69,7 +79,7 @@ internal class HeadTurnSession<F>(
     }
 
     enum class Reason {
-        /** A step was not done in time, or more than [maxRepeats] turns were too small to measure. */
+        /** A step was not done in time, or more than [maxRepeats] turns were too small or too fast to measure. */
         TIMEOUT,
 
         /** The head turned the wrong way. */
@@ -102,8 +112,15 @@ internal class HeadTurnSession<F>(
     /** The [yaw] of the frame the current turn starts at. */
     private var startYaw = 0.0
 
-    /** How many turns were asked for again because they spanned less than [minTurnDegrees]. */
+    /** The camera timestamp of the frame the current turn starts at. */
+    private var startMillis = 0L
+
+    /** How many turns were asked for again: they spanned less than [minTurnDegrees] or took under [minTurnMillis]. */
     var repeats = 0
+        private set
+
+    /** Why the step now asked for is asked for again, until it is measured; null when it is asked the first time. */
+    var repeatReason: HeadTurnRepeat? = null
         private set
 
     fun onFrame(frame: F, direction: Int, timestampMillis: Long): State {
@@ -135,6 +152,7 @@ internal class HeadTurnSession<F>(
                     turning = false
                     turn = parallax.start(g, m)
                     startYaw = y
+                    startMillis = timestampMillis
                     return update(after)
                 }
                 image = g
@@ -161,9 +179,13 @@ internal class HeadTurnSession<F>(
                     turn = null
                     turning = false
                     val span = end?.let { abs(yaw(it, g.width) - startYaw) }
-                    if (span != null && span < minTurnDegrees) return repeatStep(timestampMillis)
+                    val took = timestampMillis - startMillis
+                    val small = span != null && span < minTurnDegrees
+                    if (small) return repeatStep(HeadTurnRepeat.TOO_SMALL, timestampMillis)
+                    if (took < minTurnMillis) return repeatStep(HeadTurnRepeat.TOO_FAST, timestampMillis)
                     val measured = t.finish(end)
                     turns += measured
+                    repeatReason = null
                     if (!measured.live) return fail(Reason.NOT_A_HEAD)
                 }
             }
@@ -184,9 +206,10 @@ internal class HeadTurnSession<F>(
         return state
     }
 
-    /** The turn just completed spanned too little to measure: the same step again, or the end of the check. */
-    private fun repeatStep(timestampMillis: Long): State {
+    /** The turn just completed could not be measured ([reason]): the same step again, or the end of the check. */
+    private fun repeatStep(reason: HeadTurnRepeat, timestampMillis: Long): State {
         if (++repeats > maxRepeats) return fail(Reason.TIMEOUT)
+        repeatReason = reason
         challenge.repeatStep(timestampMillis)
         return update(challenge.state)
     }

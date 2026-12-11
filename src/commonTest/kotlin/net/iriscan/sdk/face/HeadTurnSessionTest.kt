@@ -86,6 +86,8 @@ class HeadTurnSessionTest {
         light: LightCheck<Frame>? = null,
         holdFrames: Int = 1,
         yaw: (FaceMeshPoints, Int) -> Double = { m, _ -> viewYaws.getValue(m) },
+        /** 0 for the tests whose turns jump in one frame; the session's default is 150. */
+        minTurnMillis: Long = 0,
     ) {
         val byGrey = frames.associateBy { it.grey }
         val followers = mutableListOf<MeshFollower>()
@@ -95,6 +97,7 @@ class HeadTurnSessionTest {
             mesh = { it.mesh },
             grey = { it.grey },
             light = light,
+            minTurnMillis = minTurnMillis,
             yaw = yaw,
         )
         var t = 0L
@@ -243,14 +246,15 @@ class HeadTurnSessionTest {
      * directions a platform detector gives and two frames to hold (the defaults). On these projections [MeshYaw] reads
      * 7.87 at 7 degrees, 8.43 at 7.5, 4.51 at 4 and 8.99 at 8, so the last frame within 8 degrees is the one at 7 and
      * the one at 4. The turn starts there and every later frame up to the second one at or beyond 20 goes to the
-     * follower, the frames the challenge still counts as straight included.
+     * follower, the frames the challenge still counts as straight included. At 33 ms a frame the turn by 4 degrees
+     * takes 5 frame intervals, 165 ms, so it is measured, not asked for again.
      */
     @Test
     fun aSmoothTurnIsMeasuredFromTheLastFrameWithin8Degrees() {
         for ((step, start) in listOf(0.5 to 7.0, 4.0 to 4.0)) {
             val yaws = generateSequence(0.0) { it + step }.takeWhile { it <= 24.0 }.toList()
             val f = yaws.map { Frame(canonicalView(it), width = 640) }
-            val run = Run(listOf(1), f, holdFrames = 2, yaw = MeshYaw::degrees)
+            val run = Run(listOf(1), f, holdFrames = 2, yaw = MeshYaw::degrees, minTurnMillis = 150)
             var s: HeadTurnSession.State = HeadTurnSession.State.InProgress(run.session.challenge.state)
             var last = -1
             for (k in f.indices) {
@@ -305,6 +309,84 @@ class HeadTurnSessionTest {
         assertEquals(HeadTurnSession.Reason.TIMEOUT, s.reason)
         assertEquals(3, run.session.repeats)
         assertTrue(run.session.measured.isEmpty())
+    }
+
+    /**
+     * The canonical face turning from straight to 24 degrees over three frames of 33 ms: 99 ms from the frame the turn
+     * starts at (straight, the step's first frame) to the one that completes the step, so the step is asked for again
+     * with [HeadTurnRepeat.TOO_FAST] and a new time limit. The same step turned by 4 degrees a frame (from the frame at
+     * 4 degrees, the last within 8 by [MeshYaw], to the second at 20 or beyond: 165 ms) is then measured, and the
+     * reason is cleared.
+     */
+    @Test
+    fun aTurnFasterThan150MillisIsAskedForAgain() {
+        val fastYaws = listOf(0.0, 0.0, 12.0, 20.0, 24.0)
+        val fast = fastYaws.map { Frame(canonicalView(it), width = 640) }
+        val slowYaws = listOf(0.0, 0.0, 4.0, 8.0, 12.0, 16.0, 20.0, 24.0)
+        val slow = slowYaws.map { Frame(canonicalView(it), width = 640) }
+        val run = Run(listOf(1), fast + slow, holdFrames = 2, yaw = MeshYaw::degrees, minTurnMillis = 150)
+        var s: HeadTurnSession.State? = null
+        for (k in fast.indices) s = run.feed(fast[k], platformDirection(fastYaws[k]))
+        assertTrue(s is HeadTurnSession.State.InProgress, "$s")
+        assertEquals(LivenessChallenge.State.WaitingStraight, run.session.challenge.state)
+        assertEquals(1, run.session.repeats)
+        assertEquals(HeadTurnRepeat.TOO_FAST, run.session.repeatReason)
+        assertTrue(run.session.measured.isEmpty())
+        for (k in slow.indices) s = run.feed(slow[k], platformDirection(slowYaws[k]))
+        assertTrue(s is HeadTurnSession.State.Passed, "$s")
+        assertEquals(1, s.turns.size)
+        assertEquals(1, run.session.repeats)
+        assertNull(run.session.repeatReason)
+    }
+
+    /** The time runs from the frame the turn starts at to the frame that completes the step: 149 ms is too fast. */
+    @Test
+    fun theTurnTimeRunsFromItsStartFrameToTheEndOfTheStep() {
+        for ((took, repeated) in listOf(149L to true, 150L to false)) {
+            val yaws = listOf(0.0, 0.0, 20.0, 24.0)
+            val f = yaws.map { Frame(canonicalView(it), width = 640) }
+            val run = Run(listOf(1), f, holdFrames = 2, yaw = MeshYaw::degrees, minTurnMillis = 150)
+            // the challenge asks for the turn on the second straight frame, at 10 ms: the turn starts there
+            val times = listOf(0L, 10L, 10L + took - 33, 10L + took)
+            var s: HeadTurnSession.State? = null
+            for (k in f.indices) s = run.session.onFrame(f[k], platformDirection(yaws[k]), times[k])
+            assertEquals(if (repeated) 1 else 0, run.session.repeats, "took $took")
+            assertEquals(if (repeated) HeadTurnRepeat.TOO_FAST else null, run.session.repeatReason, "took $took")
+            assertEquals(!repeated, s is HeadTurnSession.State.Passed, "took $took: $s")
+        }
+    }
+
+    /** A turn that is too small and one that is too fast count against the same [HeadTurnSession.maxRepeats]. */
+    @Test
+    fun tooSmallAndTooFastTurnsShareTheRepeats() {
+        val smallYaws = listOf(12.0, 12.0, 20.0, 20.5)
+        val small = smallYaws.map { Frame(canonicalView(it), width = 640) }
+        val fastYaws = listOf(0.0, 0.0, 12.0, 20.0, 24.0)
+        val fast = fastYaws.map { Frame(canonicalView(it), width = 640) }
+        val run = Run(listOf(1, 2), small + fast, holdFrames = 2, yaw = MeshYaw::degrees, minTurnMillis = 150)
+        var s: HeadTurnSession.State? = null
+        // small and fast at once: the span is checked first
+        for (k in small.indices) s = run.feed(small[k], platformDirection(smallYaws[k]))
+        assertEquals(HeadTurnRepeat.TOO_SMALL, run.session.repeatReason)
+        for (k in fast.indices) s = run.feed(fast[k], platformDirection(fastYaws[k]))
+        assertTrue(s is HeadTurnSession.State.InProgress, "$s")
+        assertEquals(HeadTurnRepeat.TOO_FAST, run.session.repeatReason)
+        assertEquals(2, run.session.repeats)
+        for (k in fast.indices) s = run.feed(fast[k], platformDirection(fastYaws[k]))
+        assertTrue(s is HeadTurnSession.State.Failed, "$s")
+        assertEquals(HeadTurnSession.Reason.TIMEOUT, s.reason)
+        assertEquals(3, run.session.repeats)
+        assertTrue(run.session.measured.isEmpty())
+    }
+
+    @Test
+    fun theSessionAsksAgainForTurnsUnder150MillisByDefault() {
+        val session = HeadTurnSession<Frame>(
+            LivenessChallenge(listOf(1)), HeadTurnParallax(threshold = -9.0), mesh = { it.mesh }, grey = { it.grey },
+        )
+        assertEquals(150L, session.minTurnMillis)
+        assertNull(session.repeatReason)
+        assertFailsWith<IllegalArgumentException> { Run(listOf(1), emptyList(), minTurnMillis = -1) }
     }
 
     companion object {

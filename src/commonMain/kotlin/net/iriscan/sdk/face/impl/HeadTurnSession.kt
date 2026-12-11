@@ -102,6 +102,21 @@ internal class HeadTurnSession<F>(
     /** The [yaw] of the frame the current turn starts at. */
     private var startYaw = 0.0
 
+    /** The frame the current turn starts at, and its face mesh. */
+    private var startFrame: F? = null
+    private var startPoints: FaceMeshPoints? = null
+
+    /**
+     * The straight frame the last measured left or right turn started from: the frame whose face the parallax
+     * measurement compared the turned head with. Null until a turn has been measured.
+     */
+    var faceFrame: F? = null
+        private set
+
+    /** The face mesh of [faceFrame]. */
+    var facePoints: FaceMeshPoints? = null
+        private set
+
     /** How many turns were asked for again because they spanned less than [minTurnDegrees]. */
     var repeats = 0
         private set
@@ -135,12 +150,16 @@ internal class HeadTurnSession<F>(
                     turning = false
                     turn = parallax.start(g, m)
                     startYaw = y
+                    startFrame = frame
+                    startPoints = m
                     return update(after)
                 }
                 image = g
             } else if (startsStep) {
                 turning = false
                 turn = null
+                startFrame = null
+                startPoints = null
                 return update(after)
             }
             // no mesh on this straight frame, or one turned further than straightDegrees: the turn goes on
@@ -164,6 +183,8 @@ internal class HeadTurnSession<F>(
                     if (span != null && span < minTurnDegrees) return repeatStep(timestampMillis)
                     val measured = t.finish(end)
                     turns += measured
+                    faceFrame = startFrame
+                    facePoints = startPoints
                     if (!measured.live) return fail(Reason.NOT_A_HEAD)
                 }
             }

@@ -135,6 +135,19 @@ internal class LightCheck<F>(
         fun screenChallenge(random: Random = Random.Default): ColourChallenge =
             ColourChallenge.random(SCREEN_COLOURS, random, SCREEN_STEP_MILLIS)
 
+        /** Steps of the torch pattern ([torchChallenge]), 500 ms each. */
+        const val TORCH_STEPS = 13
+
+        /**
+         * The torch pattern of the head-turn check: [TORCH_STEPS] random on and off steps of 500 ms, 6.5 s in all. An
+         * on or off step tells less than a colour, so with eight steps a video recorded under another random pattern
+         * matches this one by chance too often; thirteen make that rarer. The steps stay at 500 ms: the score looks
+         * for camera lags of up to 330 ms, and with shorter steps that search reaches most of a step, so a recording
+         * that is a step off can line up. A step keeps nine or ten frames in its middle, where the score compares, at
+         * 30 frames a second, and four or five at 15.
+         */
+        fun torchChallenge(random: Random = Random.Default): TorchChallenge = TorchChallenge.random(TORCH_STEPS, random)
+
         /**
          * The middle of the mesh's bounding box, a fifth of it off each side: forehead, eyes, nose and cheeks, with
          * little hair or background. [left, top, right, bottom) in pixels.

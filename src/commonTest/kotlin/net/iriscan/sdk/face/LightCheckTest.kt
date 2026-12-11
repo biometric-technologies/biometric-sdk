@@ -135,6 +135,50 @@ class LightCheckTest {
     }
 
     @Test
+    fun theTorchPatternIsThirteenStepsOf500Ms() {
+        val random = Random(3)
+        repeat(200) {
+            val torch = LightCheck.torchChallenge(random)
+            assertEquals(500L, torch.stepMillis)
+            assertEquals(6500L, torch.durationMillis)
+            val p = torch.pattern
+            assertEquals(13, p.size)
+            assertTrue(p.count { it } >= 2 && p.count { !it } >= 2, "$p")
+            for (i in 2 until p.size) assertFalse(p[i] == p[i - 1] && p[i] == p[i - 2], "$p")
+        }
+    }
+
+    @Test
+    fun aFaceThatFollowsTheTorchPatternPassesAt30And15FramesASecond() {
+        // 15 a second: a camera that lowers its frame rate in low light keeps four or five frames in the middle of
+        // each 500 ms step
+        for (frameMillis in listOf(33L, 67L)) for (seed in 1..5) {
+            val torch = LightCheck.torchChallenge(Random(seed))
+            val end = run(check(torch = torch), { torch.torchOnAt(it) }, seed, frameMillis = frameMillis)
+            assertTrue(end is LightCheck.State.Passed && end.score > 0.8, "$frameMillis ms, seed $seed: $end")
+        }
+    }
+
+    /**
+     * The unlit face is checked at 30 frames a second only: at 15, four or five frames of each step are compared, and
+     * on these synthetic frames an unlit face scores up to 0.57 in the worst of 2000 seeds. Its threshold is set from
+     * real captures, not from these frames.
+     */
+    @Test
+    fun anUnlitFaceAndTheOppositePatternFailTheTorchPattern() {
+        for (seed in 1..5) {
+            val torch = LightCheck.torchChallenge(Random(seed))
+            val unlit = run(check(torch = torch), { null }, seed)
+            assertTrue(unlit is LightCheck.State.Failed && unlit.score != null, "seed $seed: $unlit")
+        }
+        for (frameMillis in listOf(33L, 67L)) for (seed in 1..5) {
+            val torch = LightCheck.torchChallenge(Random(seed))
+            val opposite = run(check(torch = torch), { torch.torchOnAt(it)?.not() }, seed, frameMillis = frameMillis)
+            assertTrue(opposite is LightCheck.State.Failed, "$frameMillis ms, seed $seed: $opposite")
+        }
+    }
+
+    @Test
     fun theSequenceStartsOnTheFirstStraightFrameWithAMesh() {
         val torch = TorchChallenge(listOf(true, false, true, false))
         val c = check(torch = torch)

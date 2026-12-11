@@ -164,4 +164,11 @@ enum class HeadTurnLivenessState {
 
     /** The device or the frames showed signs of an injected stream, and [CaptureIntegrityProperties] rejects them. */
     UNTRUSTED_CAPTURE,
+
+    /**
+     * More than one face of comparable size was in a frame (another face at least half as wide as the largest), so the
+     * check stopped: it cannot tell whose head turned, and a photo held up beside the person would be in the frame.
+     * The app can ask the person to be alone in front of the camera and start a new check.
+     */
+    MULTIPLE_FACES,
 }

@@ -23,11 +23,16 @@ class ColourChallengeTest {
     }
 
     /**
-     * Camera frames at 30 per second of a face lit by [shown] (null: no colour changes): skin colour
+     * Camera frames at [perSecond] (30 by default) of a face lit by [shown] (null: no colour changes): skin colour
      * (150, 110, 90), the shown channel x1.12 after a 200 ms camera lag, a slow drift of up to ±10 %
      * per channel like auto white balance, and noise of 2 per channel.
      */
-    private fun frames(challenge: ColourChallenge, shown: ColourChallenge?, random: Random): List<ColourChallenge.Sample> {
+    private fun frames(
+        challenge: ColourChallenge,
+        shown: ColourChallenge?,
+        random: Random,
+        perSecond: Int = 30,
+    ): List<ColourChallenge.Sample> {
         val base = doubleArrayOf(150.0, 110.0, 90.0)
         val driftSign = DoubleArray(3) { if (random.nextBoolean()) 1.0 else -1.0 }
         val driftSpeed = 0.5 + random.nextDouble()
@@ -42,7 +47,7 @@ class ColourChallengeTest {
                 base[k] * drift * gain + 2.0 * gaussian(random)
             }
             out += ColourChallenge.Sample(ms, c[0], c[1], c[2])
-            t += 1000.0 / 30
+            t += 1000.0 / perSecond
         }
         return out
     }
@@ -54,7 +59,7 @@ class ColourChallengeTest {
             val choices = Colour.entries.filter { it != c && it != list.lastOrNull() }
             list += choices[random.nextInt(choices.size)]
         }
-        return ColourChallenge(list)
+        return ColourChallenge(list, challenge.stepMillis)
     }
 
     @Test
@@ -86,6 +91,47 @@ class ColourChallengeTest {
             val s = challenge.score(frames(challenge, other, random))
             assertTrue(s < 0.5, "replay with another sequence, seed $seed: score $s")
         }
+    }
+
+    @Test
+    fun twelveColoursOf300MsAreFollowedAt30And15FramesASecond() {
+        for (perSecond in listOf(30, 15)) for (seed in 1..20) {
+            val random = Random(seed)
+            val challenge = ColourChallenge.random(12, random, stepMillis = 300)
+            val live = challenge.score(frames(challenge, challenge, random, perSecond))
+            assertTrue(live > 0.7, "live face, $perSecond a second, seed $seed: score $live")
+            val still = challenge.score(frames(challenge, null, random, perSecond))
+            assertTrue(still < 0.5, "replay without colours, $perSecond a second, seed $seed: score $still")
+        }
+    }
+
+    /**
+     * Why the head-turn check shows twelve colours of 300 ms instead of six of 400 ms: a replay recorded under
+     * another random sequence passes less often. With 300 ms steps the lag search (up to 330 ms) can also line a
+     * recording up one step late, so even a sequence that differs at every step passes now and then; this test
+     * compares the two designs on the same seeds rather than asking that no replay passes.
+     */
+    @Test
+    fun twelveColoursOf300MsLetFewerReplaysUnderAnotherSequencePass() {
+        fun passes(count: Int, stepMillis: Long): Int = (1..200).count { seed ->
+            val random = Random(seed)
+            val shown = ColourChallenge.random(count, random, stepMillis)
+            val recordedUnder = ColourChallenge.random(count, random, stepMillis)
+            shown.score(frames(shown, recordedUnder, random)) >= 0.5
+        }
+        val six = passes(6, 400)
+        val twelve = passes(12, 300)
+        assertTrue(twelve < six, "replays passing 0.5 of 200: six colours $six, twelve colours $twelve")
+    }
+
+    @Test
+    fun randomTakesTheStepLength() {
+        val random = Random(7)
+        val twelve = ColourChallenge.random(12, random, stepMillis = 300)
+        assertEquals(12, twelve.colours.size)
+        assertEquals(300L, twelve.stepMillis)
+        assertEquals(3600L, twelve.durationMillis)
+        assertEquals(400L, ColourChallenge.random(6, random).stepMillis)
     }
 
     @Test

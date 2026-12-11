@@ -54,9 +54,9 @@ class HeadTurnLivenessJvmTest {
         assertEquals(emptyList(), check.parallaxScores)
         assertTrue(check.summary().startsWith("iriscan-head-turn-v1;challenge=;session="), check.summary())
         assertTrue(check.summary().contains(";state=NO_FACE;"), check.summary())
-        // no turn was measured, so there is no face to bind
+        // no turn was measured, so there is no face to bind (the 4 s between the two frames is a frame gap signal)
         assertNull(check.faceImage())
-        assertTrue(check.summary().endsWith(";signals=;face="), check.summary())
+        assertTrue(check.summary().endsWith(";face="), check.summary())
     }
 
     @Test

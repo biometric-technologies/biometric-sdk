@@ -9,8 +9,12 @@ import kotlin.test.assertTrue
 class PolicyAndChallengeTest {
     private val policy = LivenessPolicy(parallaxThreshold = -8.0969)
 
-    private fun verdict(line: String, policy: LivenessPolicy = this.policy, challenges: ChallengeStore = FixedChallenges("c1")) =
-        HeadTurnVerifier(challenges, policy).verifyUnattested(line)
+    private fun verdict(
+        line: String,
+        policy: LivenessPolicy = this.policy,
+        challenges: ChallengeStore = FixedChallenges("c1"),
+        face: ByteArray? = FACE,
+    ) = HeadTurnVerifier(challenges, policy).verifyUnattested(line, face)
 
     @Test
     fun acceptsAPassedCheckWithAFreshChallenge() {
@@ -58,6 +62,16 @@ class PolicyAndChallengeTest {
     fun lowFrameRateIsReportedOnly() {
         assertTrue(verdict(summaryLine(signals = "low_frame_rate")).accepted)
         assertEquals(listOf(Reason.INTEGRITY_SIGNAL), verdict(summaryLine(signals = "repeated_frames")).reasons)
+    }
+
+    @Test
+    fun theFaceImageMustBeTheFaceOfTheCheck() {
+        assertEquals(listOf(Reason.FACE_NOT_FROM_CHECK), verdict(summaryLine(), face = null).reasons)
+        assertEquals(listOf(Reason.FACE_NOT_FROM_CHECK), verdict(summaryLine(), face = "another face".toByteArray()).reasons)
+        assertEquals(listOf(Reason.FACE_NOT_FROM_CHECK), verdict(summaryLine(face = ""), face = FACE).reasons)
+        val onDevice = LivenessPolicy(-8.0969, requireFaceImage = false)
+        assertTrue(verdict(summaryLine(), onDevice, face = null).accepted)
+        assertEquals(listOf(Reason.FACE_NOT_FROM_CHECK), verdict(summaryLine(), onDevice, face = ByteArray(3)).reasons)
     }
 
     @Test

@@ -54,6 +54,9 @@ class HeadTurnLivenessJvmTest {
         assertEquals(emptyList(), check.parallaxScores)
         assertTrue(check.summary().startsWith("iriscan-head-turn-v1;challenge=;session="), check.summary())
         assertTrue(check.summary().contains(";state=NO_FACE;"), check.summary())
+        // no turn was measured, so there is no face to bind
+        assertNull(check.faceImage())
+        assertTrue(check.summary().endsWith(";signals=;face="), check.summary())
     }
 
     @Test

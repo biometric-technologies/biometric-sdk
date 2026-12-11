@@ -34,6 +34,12 @@ public enum class Reason {
 
     /** The SDK reported a capture integrity signal that the policy rejects. */
     INTEGRITY_SIGNAL,
+
+    /**
+     * The face image sent with the result is not the face the check measured (its SHA-256 is not the summary's
+     * `face=`), or no face image was sent and the policy requires one.
+     */
+    FACE_NOT_FROM_CHECK,
 }
 
 /** Thrown by the parsers and attestation verifiers; [HeadTurnVerifier] turns it into a rejected [Verdict]. */

@@ -3,11 +3,14 @@ package net.iriscan.sdk.face
 import net.iriscan.sdk.core.image.Image
 import net.iriscan.sdk.core.image.ImageColorType
 import net.iriscan.sdk.face.impl.BlazeFace
+import net.iriscan.sdk.face.impl.FaceDetection
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class BlazeFaceTest {
@@ -117,5 +120,23 @@ class BlazeFaceTest {
     @Test
     fun wrongOutputSizesAreRejected() {
         assertFailsWith<IllegalArgumentException> { BlazeFace.decode(FloatArray(10), FloatArray(n), BlazeFace.letterbox(1, 1)) }
+    }
+
+    private fun face(score: Float, left: Double, size: Double) = FaceDetection(
+        score, left, 0.0, left + size, size, DoubleArray(BlazeFace.NUM_KEYPOINTS), DoubleArray(BlazeFace.NUM_KEYPOINTS),
+    )
+
+    @Test
+    fun theMeshTakesTheHighestScoringFaceNotTheLargest() {
+        // a large, weaker detection (another person, or a false one) next to the stronger face MediaPipe keeps
+        val large = face(0.62f, 0.0, 300.0)
+        val strong = face(0.93f, 400.0, 120.0)
+        assertSame(strong, BlazeFace.meshFace(listOf(large, strong)))
+        assertSame(strong, BlazeFace.meshFace(listOf(strong, large)))
+        // on a tie the first wins, as the first detection after non-maximum suppression in MediaPipe's graph
+        val twin = face(0.93f, 0.0, 300.0)
+        assertSame(strong, BlazeFace.meshFace(listOf(strong, twin)))
+        assertSame(large, BlazeFace.meshFace(listOf(large)))
+        assertNull(BlazeFace.meshFace(emptyList()))
     }
 }

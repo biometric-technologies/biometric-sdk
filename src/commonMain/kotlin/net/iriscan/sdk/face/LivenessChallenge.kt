@@ -56,6 +56,9 @@ class LivenessChallenge(
     private var holdCount = 0
     private var phaseStart = NOT_STARTED
 
+    /** The index of the step completed last, until it is repeated; -1 when there is none. */
+    private var completedStep = -1
+
     /** Feeds the direction of one frame taken at [timestampMillis]; returns the new state. */
     fun onFrame(direction: Int, timestampMillis: Long): State {
         val current = state
@@ -77,6 +80,7 @@ class LivenessChallenge(
                 current.direction -> {
                     holdCount++
                     if (holdCount >= holdFrames) {
+                        completedStep = stepIndex
                         stepIndex++
                         if (stepIndex == steps.size) {
                             stepIndex = steps.size - 1
@@ -92,6 +96,20 @@ class LivenessChallenge(
             else -> Unit
         }
         return state
+    }
+
+    /**
+     * Asks the step completed last again: back to waiting for a straight face, then the same direction, each phase with
+     * a new time limit. For a turn that the caller could not measure, so that it is repeated instead of decided. Only
+     * right after the step was completed (the state is [State.WaitingStraight] or [State.Passed]).
+     */
+    internal fun repeatStep(timestampMillis: Long) {
+        check(completedStep >= 0 && (state == State.WaitingStraight || state == State.Passed)) {
+            "Only the step completed last can be repeated, the state is $state"
+        }
+        stepIndex = completedStep
+        completedStep = -1
+        startPhase(State.WaitingStraight, timestampMillis)
     }
 
     private fun startPhase(next: State, timestampMillis: Long) {

@@ -6,6 +6,7 @@ import net.iriscan.sdk.face.impl.FaceMeshPoints
 import net.iriscan.sdk.face.impl.HeadTurnParallax
 import net.iriscan.sdk.face.impl.HeadTurnSession
 import net.iriscan.sdk.face.impl.LightCheck
+import net.iriscan.sdk.face.impl.MeshYaw
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -13,12 +14,16 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class HeadTurnSessionTest {
 
-    /** 468 mesh points of the surface z = depth(x, y) turned by [yawDegrees], in pixels. */
+    /**
+     * 468 mesh points of the surface z = depth(x, y) turned by [yawDegrees], in pixels. They are not a face, so
+     * [MeshYaw] would read no yaw from them: the session gets [yawDegrees] from [viewYaws] instead.
+     */
     private fun view(depth: (Double, Double) -> Double, yawDegrees: Double): FaceMeshPoints {
         val r = Random(1)
         val px = DoubleArray(468) { r.nextDouble(-60.0, 60.0) }
@@ -36,21 +41,24 @@ class HeadTurnSessionTest {
             x[i] = 320.0 + 800.0 * (c * px[i] + s * z) / rz + noise.nextDouble(-0.3, 0.3)
             y[i] = 240.0 + 800.0 * py[i] / rz + noise.nextDouble(-0.3, 0.3)
         }
-        return FaceMeshPoints(x, y)
+        return FaceMeshPoints(x, y).also { viewYaws[it] = yawDegrees }
     }
 
     private val head = { x: Double, y: Double -> -30.0 * exp(-(x * x + y * y) / (2 * 20.0 * 20.0)) + 0.004 * (x * x + y * y) }
     private val flat = { _: Double, _: Double -> 0.0 }
 
-    /** A frame: its own grey image (only its identity matters) and the mesh the face mesh model would give. */
-    private class Frame(val mesh: FaceMeshPoints?) {
-        val grey = GreyImage(1, 1, FloatArray(1))
-        val image = Image(640, 480, ImageColorType.RGB, IntArray(640 * 480) { 0x806050 })
+    /**
+     * A frame: its own grey image (only its identity and width matter) and the mesh the face mesh model would give.
+     */
+    private class Frame(val mesh: FaceMeshPoints?, width: Int = 1) {
+        val grey = GreyImage(width, 1, FloatArray(width))
+        val image by lazy { Image(640, 480, ImageColorType.RGB, IntArray(640 * 480) { 0x806050 }) }
     }
 
     /** Follows the points to where the mesh of the current frame has them; remembers where it began. */
     private class MeshFollower(val frames: Map<GreyImage, Frame>) : HeadTurnParallax.Follower {
         var began: GreyImage? = null
+        val seen = mutableListOf<GreyImage>()
         var current: FaceMeshPoints? = null
         var n = 0
 
@@ -61,6 +69,7 @@ class HeadTurnSessionTest {
         }
 
         override fun next(frame: GreyImage) {
+            seen += frame
             frames.getValue(frame).mesh?.let { current = it }
         }
 
@@ -71,15 +80,22 @@ class HeadTurnSessionTest {
         }
     }
 
-    private class Run(steps: List<Int>, frames: List<Frame>, light: LightCheck<Frame>? = null) {
+    private class Run(
+        steps: List<Int>,
+        frames: List<Frame>,
+        light: LightCheck<Frame>? = null,
+        holdFrames: Int = 1,
+        yaw: (FaceMeshPoints, Int) -> Double = { m, _ -> viewYaws.getValue(m) },
+    ) {
         val byGrey = frames.associateBy { it.grey }
         val followers = mutableListOf<MeshFollower>()
         val session = HeadTurnSession(
-            LivenessChallenge(steps, holdFrames = 1),
+            LivenessChallenge(steps, holdFrames = holdFrames),
             HeadTurnParallax(threshold = -9.0, follower = { MeshFollower(byGrey).also { followers += it } }),
             mesh = { it.mesh },
             grey = { it.grey },
             light = light,
+            yaw = yaw,
         )
         var t = 0L
 
@@ -217,5 +233,82 @@ class HeadTurnSessionTest {
     @Test
     fun aChallengeWithoutLeftOrRightIsRejected() {
         assertFailsWith<IllegalArgumentException> { Run(listOf(3, 4), emptyList()) }
+    }
+
+    /** The direction a platform detector gives for a left turn of [yaw] degrees: straight below 20. */
+    private fun platformDirection(yaw: Double) = if (yaw < 20.0) 0 else 1
+
+    /**
+     * The canonical face turning smoothly from straight to 24 degrees, by 0.5 and by 4 degrees a frame, with the
+     * directions a platform detector gives and two frames to hold (the defaults). On these projections [MeshYaw] reads
+     * 7.87 at 7 degrees, 8.43 at 7.5, 4.51 at 4 and 8.99 at 8, so the last frame within 8 degrees is the one at 7 and
+     * the one at 4. The turn starts there and every later frame up to the second one at or beyond 20 goes to the
+     * follower, the frames the challenge still counts as straight included.
+     */
+    @Test
+    fun aSmoothTurnIsMeasuredFromTheLastFrameWithin8Degrees() {
+        for ((step, start) in listOf(0.5 to 7.0, 4.0 to 4.0)) {
+            val yaws = generateSequence(0.0) { it + step }.takeWhile { it <= 24.0 }.toList()
+            val f = yaws.map { Frame(canonicalView(it), width = 640) }
+            val run = Run(listOf(1), f, holdFrames = 2, yaw = MeshYaw::degrees)
+            var s: HeadTurnSession.State = HeadTurnSession.State.InProgress(run.session.challenge.state)
+            var last = -1
+            for (k in f.indices) {
+                if (s !is HeadTurnSession.State.InProgress) break
+                s = run.feed(f[k], platformDirection(yaws[k]))
+                last = k
+            }
+            assertTrue(s is HeadTurnSession.State.Passed, "step $step: $s")
+            assertEquals(1, s.turns.size)
+            assertEquals(0, run.session.repeats)
+            val first = yaws.indexOf(start)
+            val end = yaws.indexOfFirst { it >= 20.0 } + 1
+            assertEquals(end, last, "step $step")
+            val follower = run.followers.last()
+            assertSame(f[first].grey, follower.began, "step $step")
+            assertEquals(f.subList(first + 1, end + 1).map { it.grey }, follower.seen, "step $step")
+        }
+    }
+
+    /**
+     * A head that is already turned 12 degrees when the step starts (the challenge counts it as straight) and turns to
+     * 20.5: by [MeshYaw] 13.43 to 22.63, less than 12 degrees, so the step is asked for again instead of decided.
+     */
+    @Test
+    fun aTurnOfLessThan12DegreesIsAskedForAgain() {
+        val yaws = listOf(12.0, 12.0, 20.0, 20.5)
+        val small = yaws.map { Frame(canonicalView(it), width = 640) }
+        val straight = listOf(0.0, 0.0, 20.0, 20.5)
+        val good = straight.map { Frame(canonicalView(it), width = 640) }
+        val run = Run(listOf(1), small + good, holdFrames = 2, yaw = MeshYaw::degrees)
+        var s: HeadTurnSession.State? = null
+        for (k in small.indices) s = run.feed(small[k], platformDirection(yaws[k]))
+        assertTrue(s is HeadTurnSession.State.InProgress, "$s")
+        assertEquals(LivenessChallenge.State.WaitingStraight, run.session.challenge.state)
+        assertEquals(1, run.session.repeats)
+        assertTrue(run.session.measured.isEmpty())
+        // the same step again, from straight this time
+        for (k in good.indices) s = run.feed(good[k], platformDirection(straight[k]))
+        assertTrue(s is HeadTurnSession.State.Passed, "$s")
+        assertEquals(1, s.turns.size)
+        assertNull(run.session.challenge.currentDirection)
+    }
+
+    @Test
+    fun tooManySmallTurnsEndTheCheck() {
+        val yaws = listOf(12.0, 12.0, 20.0, 20.5)
+        val small = yaws.map { Frame(canonicalView(it), width = 640) }
+        val run = Run(listOf(1, 2), small, holdFrames = 2, yaw = MeshYaw::degrees)
+        var s: HeadTurnSession.State? = null
+        repeat(3) { for (k in small.indices) s = run.feed(small[k], platformDirection(yaws[k])) }
+        assertTrue(s is HeadTurnSession.State.Failed, "$s")
+        assertEquals(HeadTurnSession.Reason.TIMEOUT, s.reason)
+        assertEquals(3, run.session.repeats)
+        assertTrue(run.session.measured.isEmpty())
+    }
+
+    companion object {
+        /** The yaw each [view] was made with. */
+        private val viewYaws = HashMap<FaceMeshPoints, Double>()
     }
 }

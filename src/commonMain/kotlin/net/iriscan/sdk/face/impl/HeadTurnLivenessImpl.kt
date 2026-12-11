@@ -111,7 +111,12 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
                     return state
                 }
                 val frame = Frame(image)
-                val s = sessionState(session.onFrame(frame, position.detectPosition(image), timestampMillis))
+                val faces = position.detectFaces(image)
+                if (anotherFaceInFrame(faces.faceWidths)) {
+                    state = HeadTurnLivenessState.MULTIPLE_FACES
+                    return state
+                }
+                val s = sessionState(session.onFrame(frame, faces.position, timestampMillis))
                 if (frame.decoded.isInitialized()) frameIntegrity.onImage(frame.image)
                 state = if (props.integrity.rejectIrregularFrames &&
                     frameIntegrity.signals.any { it in CaptureIntegritySignals.FRAMES }

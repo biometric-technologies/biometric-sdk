@@ -3,7 +3,7 @@ package net.iriscan.verifier
 /**
  * The line that the SDK's head-turn check returns from `HeadTurnLivenessCheck.summary()`, read field by field:
  *
- * `iriscan-head-turn-v1;challenge=<server challenge>;session=<32 hex>;state=<state>;steps=1,2,4;parallax=<scores>;light=<score>;signals=<signals>`
+ * `iriscan-head-turn-v1;challenge=<server challenge>;session=<32 hex>;state=<state>;steps=1,2,4;parallax=<scores>;light=<score>;signals=<signals>;face=<SHA-256 hex>`
  *
  * [parse] accepts only that exact shape, so a line that has been edited or extended is rejected rather than read
  * in part.
@@ -25,14 +25,20 @@ public class HeadTurnSummary private constructor(
     public val lightScore: Double?,
     /** The capture integrity signals the SDK found (`emulator`, `root`, `hook`, `repeated_frames`, ...). */
     public val signals: Set<String>,
+    /**
+     * The SHA-256 (lowercase hex) of the PNG bytes of `HeadTurnLivenessCheck.faceImage()`, the face the check
+     * measured; null when no turn was measured.
+     */
+    public val faceDigest: String?,
 ) {
     public companion object {
         public const val VERSION: String = "iriscan-head-turn-v1"
 
-        private val KEYS = listOf("challenge", "session", "state", "steps", "parallax", "light", "signals")
+        private val KEYS = listOf("challenge", "session", "state", "steps", "parallax", "light", "signals", "face")
         private val SESSION = Regex("[0-9a-f]{32}")
         private val STATE = Regex("[A-Z_]{1,40}")
         private val SIGNAL = Regex("[a-z_]{1,40}")
+        private val DIGEST = Regex("[0-9a-f]{64}")
         private const val MAX_LENGTH = 4096
 
         /** Reads [line]; throws [VerificationException] with [Reason.MALFORMED_SUMMARY] if it is not a v1 summary. */
@@ -64,15 +70,19 @@ public class HeadTurnSummary private constructor(
                 ?: bad("light score '$lightText'")
             val signals = list(values.getValue("signals"))
             if (!signals.all { SIGNAL.matches(it) }) bad("signals '${values.getValue("signals")}'")
-            return HeadTurnSummary(line, challenge, session, state, steps, parallax, light, signals.toSet())
+            val face = values.getValue("face")
+            if (face.isNotEmpty() && !DIGEST.matches(face)) bad("face is not a SHA-256 in hex")
+            return HeadTurnSummary(
+                line, challenge, session, state, steps, parallax, light, signals.toSet(), face.ifEmpty { null },
+            )
         }
 
         private fun list(text: String): List<String> = if (text.isEmpty()) emptyList() else text.split(',')
 
-        /** A number as Kotlin's Double.toString writes it, or NaN; not hex, not infinity, not padded. */
+        /** A number as the SDK writes it (at most six decimals, no exponent), or NaN; not infinity, not padded. */
         private fun number(text: String): Double? {
             if (text == "NaN") return Double.NaN
-            if (!Regex("-?[0-9]+(\\.[0-9]+)?(E-?[0-9]+)?").matches(text)) return null
+            if (!Regex("-?[0-9]+(\\.[0-9]{1,6})?").matches(text)) return null
             return text.toDouble().takeIf { it.isFinite() }
         }
     }

@@ -2,6 +2,8 @@ package net.iriscan.sdk.face.impl
 
 import net.iriscan.sdk.core.image.Image
 import net.iriscan.sdk.core.image.NativeImage
+import net.iriscan.sdk.core.io.SHA256
+import net.iriscan.sdk.core.io.toHexLower
 import net.iriscan.sdk.face.CaptureIntegritySignals
 import net.iriscan.sdk.face.ColourChallenge
 import net.iriscan.sdk.face.GreyImage
@@ -13,6 +15,7 @@ import net.iriscan.sdk.face.HeadTurnLivenessState
 import net.iriscan.sdk.face.LivenessChallenge
 import net.iriscan.sdk.face.LivenessModelPositionConfiguration
 import net.iriscan.sdk.face.TorchChallenge
+import net.iriscan.sdk.io.image.serializers.PNG
 import kotlin.random.Random
 
 /** The platform image as the SDK's RGB [Image]. */
@@ -92,15 +95,27 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
             override val lightScore: Double? get() = session.lightScore()
             override val integritySignals: Set<String> get() = device + frameIntegrity.signals
 
+            /** The PNG of [HeadTurnSession.faceFrame], made once per frame. */
+            private var face: Pair<Frame, ByteArray>? = null
+
+            override fun faceImage(): ByteArray? {
+                val frame = session.faceFrame ?: return null
+                val points = session.facePoints ?: return null
+                val made = face?.takeIf { it.first === frame }
+                    ?: Pair(frame, PNG.write(HeadTurnSummary.faceCrop(frame.image, points.x, points.y))).also { face = it }
+                return made.second.copyOf()
+            }
+
             override fun summary(): String = buildString {
                 append("iriscan-head-turn-v1")
                 append(";challenge=").append(serverChallenge ?: "")
                 append(";session=").append(sessionId)
                 append(";state=").append(state.name)
                 append(";steps=").append(challenge.steps.joinToString(","))
-                append(";parallax=").append(parallaxScores.joinToString(","))
-                append(";light=").append(lightScore?.toString() ?: "")
+                append(";parallax=").append(parallaxScores.joinToString(",") { HeadTurnSummary.number(it) })
+                append(";light=").append(lightScore?.let { HeadTurnSummary.number(it) } ?: "")
                 append(";signals=").append(integritySignals.sorted().joinToString(","))
+                append(";face=").append(faceImage()?.let { SHA256.digest(it).toHexLower() } ?: "")
             }
 
             override fun onFrame(image: NativeImage, timestampMillis: Long): HeadTurnLivenessState {

@@ -163,4 +163,26 @@ class LivenessChallengeTest {
         assertEquals(LivenessChallenge.State.WaitingStraight, challenge.onFrame(0, 300))
         assertTrue(challenge.onFrame(0, 400) is LivenessChallenge.State.AskTurn)
     }
+
+    @Test
+    fun aCompletedStepCanBeAskedForAgain() {
+        val challenge = LivenessChallenge(listOf(1, 2), stepTimeoutMillis = 4000, holdFrames = 1)
+        assertFailsWith<IllegalStateException> { challenge.repeatStep(0) }
+        challenge.onFrame(0, 100)
+        assertEquals(LivenessChallenge.State.WaitingStraight, challenge.onFrame(1, 200))
+        challenge.repeatStep(3000)
+        assertEquals(LivenessChallenge.State.WaitingStraight, challenge.state)
+        assertEquals(1, challenge.currentDirection)
+        // the time limit starts again at the repeat, not at the end of the step
+        assertEquals(LivenessChallenge.State.AskTurn(1, 1), challenge.onFrame(0, 6900))
+        assertEquals(LivenessChallenge.State.WaitingStraight, challenge.onFrame(1, 7000))
+        assertEquals(2, challenge.currentDirection)
+        // the last step: passed, then asked for again once
+        challenge.onFrame(0, 7100)
+        assertEquals(LivenessChallenge.State.Passed, challenge.onFrame(2, 7200))
+        challenge.repeatStep(7200)
+        assertEquals(LivenessChallenge.State.WaitingStraight, challenge.state)
+        assertEquals(2, challenge.currentDirection)
+        assertFailsWith<IllegalStateException> { challenge.repeatStep(7200) }
+    }
 }

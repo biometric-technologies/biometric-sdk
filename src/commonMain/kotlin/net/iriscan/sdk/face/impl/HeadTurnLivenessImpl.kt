@@ -13,7 +13,6 @@ import net.iriscan.sdk.face.HeadTurnLivenessState
 import net.iriscan.sdk.face.HeadTurnRepeat
 import net.iriscan.sdk.face.LivenessChallenge
 import net.iriscan.sdk.face.LivenessModelPositionConfiguration
-import net.iriscan.sdk.face.TorchChallenge
 import kotlin.random.Random
 
 /** The platform image as the SDK's RGB [Image]. */
@@ -64,7 +63,7 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
         val light = props.light?.let { l ->
             LightCheck<Frame>(
                 colour = if (l.source == HeadTurnLightSource.SCREEN_COLOUR) LightCheck.screenChallenge() else null,
-                torch = if (l.source == HeadTurnLightSource.TORCH) TorchChallenge.random() else null,
+                torch = if (l.source == HeadTurnLightSource.TORCH) LightCheck.torchChallenge() else null,
                 threshold = l.threshold,
                 startTimeoutMillis = props.stepTimeoutMillis,
                 mesh = meshOf,

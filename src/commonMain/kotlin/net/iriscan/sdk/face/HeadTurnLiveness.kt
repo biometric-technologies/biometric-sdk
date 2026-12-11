@@ -45,7 +45,8 @@ class HeadTurnLivenessProperties(
 /**
  * The light sequence of a head-turn check: while the person looks straight at the phone, the app lights the face
  * in a random sequence and the face must follow it ([ColourChallenge] on the front camera, [TorchChallenge] on
- * the back camera). It takes 3.6 s with the screen (twelve colours of 300 ms) and 4 s with the torch, plus 0.4 s.
+ * the back camera). It takes 3.6 s with the screen (twelve colours of 300 ms) and 6.5 s with the torch (thirteen
+ * steps of 500 ms), plus 0.4 s.
  */
 class HeadTurnLightProperties(
     val source: HeadTurnLightSource,
@@ -126,7 +127,10 @@ interface HeadTurnLivenessCheck {
      */
     val screenColour: ColourChallenge.Colour?
 
-    /** Whether the torch should be on now ([HeadTurnLightSource.TORCH]); false outside the sequence. */
+    /**
+     * Whether the torch should be on now ([HeadTurnLightSource.TORCH]): on or off in steps of 500 ms for 6.5 s; false
+     * outside the sequence.
+     */
     val torchOn: Boolean
 
     /**

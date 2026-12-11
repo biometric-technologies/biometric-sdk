@@ -63,7 +63,7 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
         val meshOf = { f: Frame -> mesh.landmarks(f.image) }
         val light = props.light?.let { l ->
             LightCheck<Frame>(
-                colour = if (l.source == HeadTurnLightSource.SCREEN_COLOUR) ColourChallenge.random() else null,
+                colour = if (l.source == HeadTurnLightSource.SCREEN_COLOUR) LightCheck.screenChallenge() else null,
                 torch = if (l.source == HeadTurnLightSource.TORCH) TorchChallenge.random() else null,
                 threshold = l.threshold,
                 startTimeoutMillis = props.stepTimeoutMillis,

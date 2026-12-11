@@ -92,10 +92,13 @@ class ColourChallenge(val colours: List<Colour>, val stepMillis: Long = 400) {
         private val LAGS = (0..10).map { it * 33L }
 
         /**
-         * [count] colours, never the same twice in a row; when [count] >= 3 each of the three is used
-         * at least once.
+         * [count] colours of [stepMillis] each, never the same twice in a row; when [count] >= 3 each of the
+         * three is used at least once.
+         *
+         * Few colours make a short sequence that a video recorded under another random sequence can match by
+         * chance; the head-turn check therefore shows twelve colours of 300 ms.
          */
-        fun random(count: Int = 6, random: Random = Random.Default): ColourChallenge {
+        fun random(count: Int = 6, random: Random = Random.Default, stepMillis: Long = 400): ColourChallenge {
             require(count > 0) { "count must be positive, was $count" }
             while (true) {
                 val list = ArrayList<Colour>(count)
@@ -103,7 +106,7 @@ class ColourChallenge(val colours: List<Colour>, val stepMillis: Long = 400) {
                     val choices = Colour.entries.filter { it != list.lastOrNull() }
                     list += choices[random.nextInt(choices.size)]
                 }
-                if (count < 3 || list.toSet().size == 3) return ColourChallenge(list)
+                if (count < 3 || list.toSet().size == 3) return ColourChallenge(list, stepMillis)
             }
         }
 

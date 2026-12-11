@@ -3,6 +3,7 @@ package net.iriscan.sdk.face.impl
 import net.iriscan.sdk.core.image.Image
 import net.iriscan.sdk.face.ColourChallenge
 import net.iriscan.sdk.face.TorchChallenge
+import kotlin.random.Random
 
 /**
  * The light part of an active liveness check, before the head turns: while the person looks straight at the
@@ -118,6 +119,21 @@ internal class LightCheck<F>(
 
         /** A new mesh, and so a new skin box, every this many frames while the sequence runs. */
         const val MESH_EVERY = 6
+
+        /** Colours of the screen sequence ([screenChallenge]). */
+        const val SCREEN_COLOURS = 12
+
+        /** How long each colour of the screen sequence is shown. */
+        const val SCREEN_STEP_MILLIS = 300L
+
+        /**
+         * The screen sequence of the head-turn check: [SCREEN_COLOURS] random colours of [SCREEN_STEP_MILLIS]
+         * each, 3.6 s in all. With six colours a video recorded under another random sequence matches this one by
+         * chance too often; twelve make that rarer. At 300 ms a step still keeps five or six frames in the
+         * middle of each step that the score compares at 30 frames a second, and two or three at 15.
+         */
+        fun screenChallenge(random: Random = Random.Default): ColourChallenge =
+            ColourChallenge.random(SCREEN_COLOURS, random, SCREEN_STEP_MILLIS)
 
         /**
          * The middle of the mesh's bounding box, a fifth of it off each side: forehead, eyes, nose and cheeks, with

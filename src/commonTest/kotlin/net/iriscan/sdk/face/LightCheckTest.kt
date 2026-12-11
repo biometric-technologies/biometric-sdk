@@ -11,6 +11,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -33,10 +34,17 @@ class LightCheckTest {
         LightCheck<Frame>(colour, torch, threshold, startTimeoutMillis = 4000, mesh = { it.mesh }, image = { it.image })
 
     /**
-     * Feeds frames at 30 a second until the check ends: skin (150, 110, 90) lit by [lit] 200 ms late, the lit
-     * channel x1.12 on the screen or the whole face x1.4 under the torch, a slow exposure drift and noise.
+     * Feeds a frame every [frameMillis] (30 a second by default) until the check ends: skin (150, 110, 90) lit by
+     * [lit] 200 ms late, the lit channel x1.12 on the screen or the whole face x1.4 under the torch, a slow exposure
+     * drift and noise.
      */
-    private fun run(c: LightCheck<Frame>, lit: (Long) -> Any?, seed: Int = 1, start: Long = 1000): LightCheck.State {
+    private fun run(
+        c: LightCheck<Frame>,
+        lit: (Long) -> Any?,
+        seed: Int = 1,
+        start: Long = 1000,
+        frameMillis: Long = 33,
+    ): LightCheck.State {
         val random = Random(seed)
         var t = start
         while (c.state == LightCheck.State.Waiting || c.state == LightCheck.State.Running) {
@@ -55,7 +63,7 @@ class LightCheckTest {
                 90 * drift * gain[2] + random.nextDouble(-2.0, 2.0),
             )
             c.onFrame(f, 0, t)
-            t += 33
+            t += frameMillis
         }
         return c.state
     }
@@ -82,6 +90,39 @@ class LightCheckTest {
         assertTrue(unlit is LightCheck.State.Failed && unlit.score != null, "$unlit")
         val wrong = run(check(colour = colours), { other.colourAt(it) })
         assertTrue(wrong is LightCheck.State.Failed, "$wrong")
+    }
+
+    @Test
+    fun theScreenSequenceIsTwelveColoursOf300Ms() {
+        val random = Random(3)
+        repeat(200) {
+            val colours = LightCheck.screenChallenge(random)
+            assertEquals(12, colours.colours.size)
+            assertEquals(300L, colours.stepMillis)
+            assertEquals(3600L, colours.durationMillis)
+            assertEquals(ColourChallenge.Colour.entries.toSet(), colours.colours.toSet())
+            for (i in 1 until colours.colours.size) assertNotEquals(colours.colours[i - 1], colours.colours[i])
+        }
+    }
+
+    @Test
+    fun aFaceThatFollowsTheScreenSequencePassesAt30And15FramesASecond() {
+        // 15 a second: a camera that lowers its frame rate in low light keeps two or three frames in the middle
+        // of each 300 ms step, the score needs two
+        for (frameMillis in listOf(33L, 67L)) for (seed in 1..5) {
+            val colours = LightCheck.screenChallenge(Random(seed))
+            val end = run(check(colour = colours), { colours.colourAt(it) }, seed, frameMillis = frameMillis)
+            assertTrue(end is LightCheck.State.Passed && end.score > 0.8, "$frameMillis ms, seed $seed: $end")
+        }
+    }
+
+    @Test
+    fun anUnlitFaceFailsTheScreenSequence() {
+        for (frameMillis in listOf(33L, 67L)) for (seed in 1..5) {
+            val colours = LightCheck.screenChallenge(Random(seed))
+            val end = run(check(colour = colours), { null }, seed, frameMillis = frameMillis)
+            assertTrue(end is LightCheck.State.Failed && end.score != null, "$frameMillis ms, seed $seed: $end")
+        }
     }
 
     @Test

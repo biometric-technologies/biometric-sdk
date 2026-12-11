@@ -17,15 +17,17 @@ class HeadTurnSummaryTest {
         assertEquals(listOf(-5.5, -6.25), s.parallaxScores)
         assertEquals(0.41, s.lightScore)
         assertEquals(setOf("low_frame_rate", "root"), s.signals)
+        assertEquals(FACE_DIGEST, s.faceDigest)
     }
 
     @Test
     fun readsWhatTheSdkWritesForMissingValues() {
-        val s = HeadTurnSummary.parse(summaryLine(challenge = "", parallax = "NaN,1.0E-4", light = ""))
+        val s = HeadTurnSummary.parse(summaryLine(challenge = "", parallax = "NaN,0.0001", light = "", face = ""))
         assertEquals("", s.challenge)
         assertTrue(s.parallaxScores[0].isNaN())
         assertEquals(1.0E-4, s.parallaxScores[1])
         assertNull(s.lightScore)
+        assertNull(s.faceDigest)
     }
 
     @Test
@@ -41,6 +43,11 @@ class HeadTurnSummaryTest {
             summaryLine(parallax = "Infinity"),
             summaryLine(parallax = "0x10"),
             summaryLine(parallax = " 1.0"),
+            summaryLine(parallax = "1.0E-4"),
+            summaryLine(parallax = "0.1234567"),
+            summaryLine(face = "ABC"),
+            summaryLine(face = FACE_DIGEST.uppercase()),
+            summaryLine().substringBefore(";face="),
             summaryLine(light = "NaN"),
             summaryLine(state = "passed"),
             summaryLine(signals = "Root"),

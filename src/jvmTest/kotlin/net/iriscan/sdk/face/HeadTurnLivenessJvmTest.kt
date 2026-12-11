@@ -32,6 +32,7 @@ class HeadTurnLivenessJvmTest {
         assertEquals(HeadTurnLivenessState.IN_PROGRESS, check.onFrame(frame, 0))
         assertEquals(HeadTurnLivenessState.IN_PROGRESS, check.onFrame(frame, 33))
         assertFalse(check.inLightPhase)
+        assertNull(check.repeatReason)
     }
 
     @Test

@@ -10,6 +10,7 @@ import net.iriscan.sdk.face.HeadTurnLiveness
 import net.iriscan.sdk.face.HeadTurnLivenessCheck
 import net.iriscan.sdk.face.HeadTurnLivenessProperties
 import net.iriscan.sdk.face.HeadTurnLivenessState
+import net.iriscan.sdk.face.HeadTurnRepeat
 import net.iriscan.sdk.face.LivenessChallenge
 import net.iriscan.sdk.face.LivenessModelPositionConfiguration
 import net.iriscan.sdk.face.TorchChallenge
@@ -85,6 +86,7 @@ internal class HeadTurnLivenessImpl(private val props: HeadTurnLivenessPropertie
             override val currentDirection: Int? get() = if (ended) null else challenge.currentDirection
             override val waitingForStraight: Boolean
                 get() = !ended && challenge.state == LivenessChallenge.State.WaitingStraight
+            override val repeatReason: HeadTurnRepeat? get() = if (ended) null else session.repeatReason
             override val inLightPhase: Boolean get() = !ended && session.inLightPhase
             override val screenColour: ColourChallenge.Colour? get() = if (ended) null else light?.screenColour
             override val torchOn: Boolean get() = !ended && light?.torchOn ?: false

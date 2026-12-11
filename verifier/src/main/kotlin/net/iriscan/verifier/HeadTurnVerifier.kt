@@ -1,5 +1,6 @@
 package net.iriscan.verifier
 
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -39,17 +40,16 @@ public class InMemoryAppAttestKeyStore : AppAttestKeyStore {
  *    produced by your app on a real device and not edited;
  * 3. that the line carries a challenge from [challenges], not used before and not expired, so it is not a replay;
  * 4. the [policy], against the scores in the line: passed, every turn above the server's threshold, the light
- *    sequence if required, no rejected integrity signal.
+ *    sequence if required, no rejected integrity signal;
+ * 5. that the face image sent with the result is the face the check measured: its SHA-256 is the line's `face=`
+ *    (required unless [LivenessPolicy.requireFaceImage] is off).
  *
  * Every failed check is listed in the [Verdict]. The flow:
  *
  * - server: `challenges.issue()` and send it to the app;
- * - app: `livenessHeadTurn.start(challenge)`, run the check, take `summary()`, request the attestation over the
- *   SHA-256 of the summary's UTF-8 bytes, send the summary and the attestation;
- * - server: [verifyAndroid], [verifyAndroidPayload] or [verifyIos].
- *
- * What it does not establish: that the face in the liveness check is the face your app then matches or sends. Bind
- * the two in your app's flow (take the matching image from the same camera session) until the summary carries it.
+ * - app: `livenessHeadTurn.start(challenge)`, run the check, take `summary()` and `faceImage()`, request the
+ *   attestation over the SHA-256 of the summary's UTF-8 bytes, send the summary, the attestation and the face image;
+ * - server: [verifyAndroid], [verifyAndroidPayload] or [verifyIos]; once accepted, match or store that face image.
  */
 public class HeadTurnVerifier @JvmOverloads constructor(
     private val challenges: ChallengeStore,
@@ -62,28 +62,37 @@ public class HeadTurnVerifier @JvmOverloads constructor(
         require((appAttest == null) == (appAttestKeys == null)) { "appAttest and appAttestKeys go together" }
     }
 
-    /** Android: [integrityToken] is the encrypted Play Integrity token; decrypted here with the configured keys. */
-    public fun verifyAndroid(summary: String, integrityToken: String): Verdict = verify(summary) { s ->
-        val play = playIntegrity ?: throw IllegalStateException("no PlayIntegrityVerifier configured")
-        play.verifyToken(integrityToken, s.line.toByteArray(Charsets.UTF_8))
-    }
+    /**
+     * Android: [integrityToken] is the encrypted Play Integrity token, decrypted here with the configured keys;
+     * [faceImage] the bytes of `faceImage()` as the app sent them.
+     */
+    @JvmOverloads
+    public fun verifyAndroid(summary: String, integrityToken: String, faceImage: ByteArray? = null): Verdict =
+        verify(summary, faceImage) { s ->
+            val play = playIntegrity ?: throw IllegalStateException("no PlayIntegrityVerifier configured")
+            play.verifyToken(integrityToken, s.line.toByteArray(Charsets.UTF_8))
+        }
 
     /** Android: [verdictJson] is the verdict as Google's `decodeIntegrityToken` returned it. */
-    public fun verifyAndroidPayload(summary: String, verdictJson: String): Verdict = verify(summary) { s ->
-        val play = playIntegrity ?: throw IllegalStateException("no PlayIntegrityVerifier configured")
-        play.verifyPayload(verdictJson, s.line.toByteArray(Charsets.UTF_8))
-    }
+    @JvmOverloads
+    public fun verifyAndroidPayload(summary: String, verdictJson: String, faceImage: ByteArray? = null): Verdict =
+        verify(summary, faceImage) { s ->
+            val play = playIntegrity ?: throw IllegalStateException("no PlayIntegrityVerifier configured")
+            play.verifyPayload(verdictJson, s.line.toByteArray(Charsets.UTF_8))
+        }
 
     /** iOS: [assertion] from `DCAppAttestService.generateAssertion(keyId, clientDataHash: SHA256(summary))`. */
-    public fun verifyIos(summary: String, keyId: String, assertion: ByteArray): Verdict = verify(summary) { s ->
-        val verifier = appAttest ?: throw IllegalStateException("no AppAttestVerifier configured")
-        val keys = appAttestKeys!!
-        val key = keys.get(keyId) ?: invalid("unknown App Attest key")
-        val updated = verifier.verifyAssertion(assertion, s.line.toByteArray(Charsets.UTF_8), key)
-        if (!keys.replace(key, updated)) {
-            throw VerificationException(Reason.ATTESTATION_STALE, "the key was used by another request at the same time")
+    @JvmOverloads
+    public fun verifyIos(summary: String, keyId: String, assertion: ByteArray, faceImage: ByteArray? = null): Verdict =
+        verify(summary, faceImage) { s ->
+            val verifier = appAttest ?: throw IllegalStateException("no AppAttestVerifier configured")
+            val keys = appAttestKeys!!
+            val key = keys.get(keyId) ?: invalid("unknown App Attest key")
+            val updated = verifier.verifyAssertion(assertion, s.line.toByteArray(Charsets.UTF_8), key)
+            if (!keys.replace(key, updated)) {
+                throw VerificationException(Reason.ATTESTATION_STALE, "the key was used by another request at the same time")
+            }
         }
-    }
 
     /**
      * iOS, once per install: checks the attestation of a new App Attest key made with `clientDataHash =
@@ -106,9 +115,10 @@ public class HeadTurnVerifier @JvmOverloads constructor(
      * write such a line, so use this only where the result does not grant anything (tests, demos, a desktop app
      * with its own trust).
      */
-    public fun verifyUnattested(summary: String): Verdict = verify(summary) { }
+    @JvmOverloads
+    public fun verifyUnattested(summary: String, faceImage: ByteArray? = null): Verdict = verify(summary, faceImage) { }
 
-    private fun verify(line: String, attest: (HeadTurnSummary) -> Unit): Verdict {
+    private fun verify(line: String, faceImage: ByteArray?, attest: (HeadTurnSummary) -> Unit): Verdict {
         val summary = try {
             HeadTurnSummary.parse(line)
         } catch (e: VerificationException) {
@@ -129,6 +139,19 @@ public class HeadTurnVerifier @JvmOverloads constructor(
         for ((reason, detail) in policy.check(summary)) {
             reasons += reason
             details += detail
+        }
+        val faceProblem = when {
+            faceImage != null && summary.faceDigest == null -> "a face image was sent but the check measured no face"
+            faceImage != null && !MessageDigest.isEqual(
+                sha256(faceImage).joinToString("") { "%02x".format(it) }.toByteArray(),
+                summary.faceDigest!!.toByteArray(),
+            ) -> "the face image is not the face the check measured"
+            faceImage == null && policy.requireFaceImage -> "no face image was sent"
+            else -> null
+        }
+        if (faceProblem != null) {
+            reasons += Reason.FACE_NOT_FROM_CHECK
+            details += faceProblem
         }
         return Verdict(summary, reasons, details)
     }

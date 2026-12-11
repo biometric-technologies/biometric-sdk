@@ -2,6 +2,7 @@ package net.iriscan.sdk.face.impl
 
 import io.github.aakira.napier.Napier
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import net.iriscan.sdk.core.image.NativeImage
@@ -18,9 +19,12 @@ import platform.Vision.VNImageRequestHandler
 internal actual class FaceLivenessPositionDetectionInternal actual
 constructor(private val modelConfig: LivenessModelPositionConfiguration) {
     actual fun detectPosition(image: NativeImage, traceId: String?): Int =
+        detectInternal(image.cgImage, traceId).position
+
+    actual fun detectFaces(image: NativeImage, traceId: String?): PositionFaces =
         detectInternal(image.cgImage, traceId)
 
-    private fun detectInternal(cgImage: CGImageRef, traceId: String?): Int {
+    private fun detectInternal(cgImage: CGImageRef, traceId: String?): PositionFaces {
         Napier.d(tag = traceId) {
             "Detecting face position from native image [${CGImageGetWidth(cgImage)},${
                 CGImageGetHeight(
@@ -28,27 +32,30 @@ constructor(private val modelConfig: LivenessModelPositionConfiguration) {
                 )
             }]"
         }
-        val face = throwError { errorPtr ->
+        val faces = throwError { errorPtr ->
             val handler = VNImageRequestHandler(cgImage, mapOf<Any?, Any?>())
-            val faceRect = CompletableDeferred<VNFaceObservation?>()
+            val faceRects = CompletableDeferred<List<VNFaceObservation>>()
             val request = VNDetectFaceRectanglesRequest { data, error ->
                 if (error != null) {
                     Napier.e(tag = traceId) { "Could not extract face from image: ${error.localizedDescription}" }
-                    faceRect.complete(null)
+                    faceRects.complete(emptyList())
                     return@VNDetectFaceRectanglesRequest
                 }
-                faceRect.complete(data?.results?.firstOrNull() as? VNFaceObservation)
+                faceRects.complete(data?.results?.filterIsInstance<VNFaceObservation>() ?: emptyList())
             }
             handler.performRequests(listOf(request), errorPtr)
-            runBlocking { faceRect.await() }
+            runBlocking { faceRects.await() }
         }
+        val face = faces.firstOrNull()
         if (face == null) {
             Napier.w(tag = traceId) { "No biometrics were found on provided image" }
-            return 0
+            return PositionFaces(0, DoubleArray(0))
         }
+        // Vision's boxes are normalised to the image, the same unit for every face
+        val widths = DoubleArray(faces.size) { faces[it].boundingBox.useContents { size.width } }
         Napier.d(tag = traceId) { "Face angles (x,y,z): ${face.roll?.floatValue}, ${face.yaw?.floatValue}, ${face.pitch?.floatValue}" }
         val yawDeg = Math.toDegrees(face.yaw?.doubleValue ?: 0.0)
         val pitchDeg = Math.toDegrees(face.pitch?.doubleValue ?: 0.0)
-        return getOrientationBasedOnAngles(yawDeg, pitchDeg, modelConfig.threshold)
+        return PositionFaces(getOrientationBasedOnAngles(yawDeg, pitchDeg, modelConfig.threshold), widths)
     }
 }

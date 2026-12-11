@@ -76,12 +76,12 @@ class AppAttestTest {
             appAttestKeys = keys,
         )
         assertNull(server.registerIosKey(f["keyId"], f.bytes("attestation"), f["challenge"]))
-        val v = server.verifyIos(f["summary"], f["keyId"], f.bytes("assertion1"))
+        val v = server.verifyIos(f["summary"], f["keyId"], f.bytes("assertion1"), FACE)
         assertTrue(v.accepted, v.toString())
         // The same request again: the challenge is used and the counter does not increase.
-        val again = server.verifyIos(f["summary"], f["keyId"], f.bytes("assertion1"))
+        val again = server.verifyIos(f["summary"], f["keyId"], f.bytes("assertion1"), FACE)
         assertEquals(listOf(Reason.ATTESTATION_STALE, Reason.UNKNOWN_CHALLENGE), again.reasons)
         assertEquals(listOf(Reason.ATTESTATION_INVALID, Reason.UNKNOWN_CHALLENGE),
-            server.verifyIos(f["summary"], "bm90LWEta2V5", f.bytes("assertion2")).reasons)
+            server.verifyIos(f["summary"], "bm90LWEta2V5", f.bytes("assertion2"), FACE).reasons)
     }
 }

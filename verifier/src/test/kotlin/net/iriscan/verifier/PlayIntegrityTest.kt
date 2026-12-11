@@ -114,8 +114,8 @@ class PlayIntegrityTest {
     @Test
     fun theWholeAndroidFlow() {
         val server = HeadTurnVerifier(FixedChallenges("c1"), LivenessPolicy(-8.0969), playIntegrity = verifier)
-        val v = server.verifyAndroid(summaryLine(), token(verdict()))
+        val v = server.verifyAndroid(summaryLine(), token(verdict()), FACE)
         assertTrue(v.accepted, v.toString())
-        assertEquals(listOf(Reason.UNKNOWN_CHALLENGE), server.verifyAndroid(summaryLine(), token(verdict())).reasons)
+        assertEquals(listOf(Reason.UNKNOWN_CHALLENGE), server.verifyAndroid(summaryLine(), token(verdict()), FACE).reasons)
     }
 }

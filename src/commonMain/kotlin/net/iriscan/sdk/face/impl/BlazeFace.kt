@@ -148,6 +148,14 @@ internal object BlazeFace {
     }
 
     /**
+     * The face the face mesh is run on: the highest-scoring detection, as MediaPipe's face mesh graph with one face
+     * (`max_num_faces` 1) keeps the first detection after non-maximum suppression, the strongest. Not the largest:
+     * with two people in the frame, or a large false detection, the largest can be another face than MediaPipe's.
+     * On a tie the first of [faces] wins, as in the graph.
+     */
+    fun meshFace(faces: List<FaceDetection>): FaceDetection? = faces.maxByOrNull { it.score }
+
+    /**
      * Faces from the raw model output, strongest first, in source image pixels.
      * [regressors] has [VALUES_PER_ANCHOR] values per anchor, [scores] one raw score per anchor.
      */

@@ -42,6 +42,25 @@ interface IrisMatcher {
      * @return the best candidate, or null if [samples] is empty or nothing reaches the threshold
      * */
     fun identify(sample: DataBytes, samples: List<DataBytes>): IrisMatch?
+
+    /**
+     * Reads [samples] once and keeps them in memory, for repeated 1:N searches with
+     * identify(sample, gallery, threads). Unlike [identify] over a list, every template is read
+     * here, so a damaged IR2 template in [samples] makes this function throw
+     * IllegalArgumentException whatever the probe will be.
+     * */
+    fun gallery(samples: List<DataBytes>): IrisGallery
+
+    /**
+     * Finds the most similar template in [gallery] (1:N search). The result is the same as
+     * [identify] over the list the gallery was made from, including the first index among equal
+     * scores. The search is split into [threads] parts of consecutive templates that are compared
+     * at the same time; 1 searches on the calling thread only. Several threads may call this
+     * function on the same gallery at the same time.
+     * @return the best candidate, or null if [gallery] is empty or nothing reaches the threshold
+     * @throws IllegalArgumentException if [threads] is less than 1 or the probe is a damaged IR2 template
+     * */
+    fun identify(sample: DataBytes, gallery: IrisGallery, threads: Int): IrisMatch?
 }
 
 /**

@@ -8,6 +8,7 @@ import net.iriscan.sdk.core.io.asDataBytes
 import net.iriscan.sdk.core.record.BiometricRecord
 import net.iriscan.sdk.iris.IrisEncoder
 import net.iriscan.sdk.iris.IrisExtractor
+import net.iriscan.sdk.iris.IrisGallery
 import net.iriscan.sdk.iris.IrisMatch
 import net.iriscan.sdk.iris.IrisMatcher
 import net.iriscan.sdk.iris.IrisOperations
@@ -75,6 +76,15 @@ internal class IrisOperationsImpl(private val config: IrisConfig) : IrisOperatio
         override fun identify(sample: DataBytes, samples: List<DataBytes>): IrisMatch? {
             val probe = sample.asByteArray()
             val (index, score) = identify(probe, samples.map { it.asByteArray() }, config.matcher) ?: return null
+            val threshold = if (IrisTemplate.isV2(probe)) config.matcher.threshold else config.matcher.legacyThreshold
+            return if (score >= threshold) IrisMatch(index, score) else null
+        }
+
+        override fun gallery(samples: List<DataBytes>): IrisGallery = readGallery(samples.map { it.asByteArray() })
+
+        override fun identify(sample: DataBytes, gallery: IrisGallery, threads: Int): IrisMatch? {
+            val probe = sample.asByteArray()
+            val (index, score) = identifyInGallery(probe, gallery, config.matcher, threads) ?: return null
             val threshold = if (IrisTemplate.isV2(probe)) config.matcher.threshold else config.matcher.legacyThreshold
             return if (score >= threshold) IrisMatch(index, score) else null
         }

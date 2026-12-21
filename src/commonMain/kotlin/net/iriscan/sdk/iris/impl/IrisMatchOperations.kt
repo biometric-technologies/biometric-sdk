@@ -1,5 +1,7 @@
 package net.iriscan.sdk.iris.impl
 
+import net.iriscan.sdk.core.utils.runInParallel
+import net.iriscan.sdk.iris.IrisGallery
 import net.iriscan.sdk.iris.IrisMatchProperties
 import kotlin.math.sqrt
 
@@ -82,6 +84,69 @@ internal fun identify(probe: ByteArray, gallery: List<ByteArray>, props: IrisMat
         if (score > bestScore) {
             bestScore = score; bestIdx = i
         }
+    }
+    return bestIdx to bestScore
+}
+
+/**
+ * Reads every template of [gallery] once for [identifyInGallery].
+ * @throws IllegalArgumentException for a damaged IR2 template, whatever the probe will be
+ */
+internal fun readGallery(gallery: List<ByteArray>): IrisGallery {
+    val templates = arrayOfNulls<IrisTemplate>(gallery.size)
+    val legacy = arrayOfNulls<ByteArray>(gallery.size)
+    for (i in gallery.indices) {
+        val g = gallery[i]
+        if (IrisTemplate.isV2(g)) templates[i] = IrisTemplate.fromBytes(g) else legacy[i] = g.copyOf()
+    }
+    return IrisGallery(templates, legacy)
+}
+
+/**
+ * Best match in a gallery: index and score, or null when the gallery is empty. Gives the same
+ * result as [identify] over the list the gallery was read from, including the first index among
+ * equal scores; with a template made by SDK 0.7 or later as the probe, the gallery is split into
+ * [threads] parts of consecutive templates searched at the same time.
+ */
+internal fun identifyInGallery(probe: ByteArray, gallery: IrisGallery, props: IrisMatchProperties, threads: Int): Pair<Int, Double>? {
+    require(threads >= 1) { "threads must be at least 1, not $threads" }
+    val n = gallery.size
+    if (n == 0) return null
+    if (!IrisTemplate.isV2(probe)) {
+        var bestIdx = -1
+        var bestScore = -1.0
+        for (i in 0 until n) {
+            val l = gallery.legacy[i]
+            val score = if (l != null && l.size == probe.size) legacyMatch(probe, l) else 0.0
+            if (score > bestScore) {
+                bestScore = score; bestIdx = i
+            }
+        }
+        return bestIdx to bestScore
+    }
+    val p = IrisProbe(IrisTemplate.fromBytes(probe), props)
+    val parts = minOf(threads, n)
+    val partIdx = IntArray(parts) { -1 }
+    val partScore = DoubleArray(parts) { -1.0 }
+    runInParallel(parts) { part ->
+        val from = (n.toLong() * part / parts).toInt()
+        val to = (n.toLong() * (part + 1) / parts).toInt()
+        var bestIdx = -1
+        var bestScore = -1.0
+        for (i in from until to) {
+            val t = gallery.templates[i]
+            val score = if (t != null) compare(p, t, props).score else 0.0
+            if (score > bestScore) {
+                bestScore = score; bestIdx = i
+            }
+        }
+        partIdx[part] = bestIdx
+        partScore[part] = bestScore
+    }
+    var bestIdx = -1
+    var bestScore = -1.0
+    for (part in 0 until parts) if (partScore[part] > bestScore) {
+        bestScore = partScore[part]; bestIdx = partIdx[part]
     }
     return bestIdx to bestScore
 }
